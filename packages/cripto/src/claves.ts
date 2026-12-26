@@ -45,6 +45,18 @@ export async function generarAporte(
   return { aporte: { custodio, compromisos: commitments, pruebas }, partes }
 }
 
+/** Comprueba que quien publicó el aporte conozca los secretos que hay detrás. */
+export async function verificarAporte(idConsulta: string, umbral: number, a: AporteClave): Promise<boolean> {
+  if (a.compromisos.length !== umbral || a.pruebas.length !== umbral) return false
+  try {
+    for (const [i, punto] of a.compromisos.entries())
+      if (!(await verifySchnorrProof(dePrueba(a.pruebas[i]!), punto, GRUPO, ctx(idConsulta, a.custodio, i)))) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function claveConjunta(
   idConsulta: string,
   custodios: number,
@@ -54,14 +66,8 @@ export async function claveConjunta(
   validarUmbral(custodios, umbral)
   if (aportes.length !== custodios || aportes.some((a, i) => a.custodio !== i + 1))
     throw new Error('Tiene que haber un aporte de cada custodio, en orden')
-  for (const a of aportes) {
-    if (a.compromisos.length !== umbral || a.pruebas.length !== umbral)
-      throw new Error(`Aporte incompleto del custodio ${a.custodio}`)
-    for (const [i, punto] of a.compromisos.entries()) {
-      const ok = await verifySchnorrProof(dePrueba(a.pruebas[i]!), punto, GRUPO, ctx(idConsulta, a.custodio, i))
-      if (!ok) throw new Error(`Aporte inválido del custodio ${a.custodio}`)
-    }
-  }
+  for (const a of aportes)
+    if (!(await verificarAporte(idConsulta, umbral, a))) throw new Error(`Aporte inválido del custodio ${a.custodio}`)
   return deriveJointPublicKey(paraBiblioteca(aportes), GRUPO)
 }
 

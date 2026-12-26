@@ -1,9 +1,19 @@
-import { cifrarVoto, verificarConsulta, type Consulta, type Voto } from '@appvotar/cripto'
+import { cifrarVoto, EN_BLANCO, verificarConsulta, type Consulta, type Voto } from '@appvotar/cripto'
 import { useRef, useState } from 'react'
 import { api, ErrorApi, SinConexion } from './api.ts'
 import { alEnviar, Boton, Error_, Pantalla, useAccion } from './ui.tsx'
 
 type Props = { consulta: Consulta; listo: (comprobante: string, yaHabiaVotado: boolean) => void; salir: () => void; sinSesion: () => void }
+
+/** Orden al azar para no favorecer a la primera opción. El voto en blanco queda al final. */
+function mezclar(opciones: readonly string[]): string[] {
+  const r = opciones.filter((o) => o !== EN_BLANCO)
+  for (let i = r.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[r[i], r[j]] = [r[j]!, r[i]!]
+  }
+  return [...r, EN_BLANCO]
+}
 
 export function Votar({ consulta, listo, salir, sinSesion }: Props) {
   const { preguntas } = consulta.config
@@ -14,6 +24,7 @@ export function Votar({ consulta, listo, salir, sinSesion }: Props) {
   // Una vez enviado, el voto cifrado se conserva: reintentar manda exactamente el mismo.
   const cifrado = useRef<Voto>(null)
   const pregunta = preguntas[n]
+  const [orden] = useState(() => Object.fromEntries(preguntas.map((p) => [p.id, consulta.config.ordenAleatorio ? mezclar(p.opciones) : p.opciones])))
 
   const enviar = () => ejecutar(async () => {
     try {
@@ -45,7 +56,7 @@ export function Votar({ consulta, listo, salir, sinSesion }: Props) {
         <form onSubmit={alEnviar(() => setN(n + 1))}>
           <fieldset>
             <legend>Elegí una opción</legend>
-            {pregunta.opciones.map((o) => (
+            {orden[pregunta.id]!.map((o) => (
               <label key={o} className="opcion">
                 <input type="radio" name="opcion" required value={o} checked={elecciones[pregunta.id] === o}
                   onChange={() => setElecciones({ ...elecciones, [pregunta.id]: o })} />

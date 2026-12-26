@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@appvotar/cripto": "0.0.1",
+    "@simplewebauthn/browser": "14.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

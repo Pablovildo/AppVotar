@@ -3,6 +3,7 @@ import { hash, verify } from '@node-rs/argon2'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { KeyObject } from 'node:crypto'
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import type { Requisitos } from '@appvotar/cripto'
 import { esRepetido, type Bd } from '../bd.ts'
 import { Aviso, configurar, objeto, texto } from '../http.ts'
 import { firmarPermiso } from '../permisos.ts'
@@ -18,6 +19,8 @@ export type OpcionesIdentidad = {
   /** Solo demo: devuelve el código en la respuesta para mostrarlo como "email simulado". */
   mostrarCodigo: boolean
   cookieSegura: boolean
+  /** Dato público de la consulta. Este servicio no accede a la base de votación. */
+  leerRequisitos(consulta: string): Promise<Requisitos | null>
   maximoPorMinuto?: number
 }
 
@@ -46,7 +49,6 @@ CREATE TABLE IF NOT EXISTS tramites (
   vence timestamptz NOT NULL
 );`
 
-const EDAD_MINIMA = 18 // Pasa a ser configurable por consulta en la entrega 4.
 const COOKIE = 'sesion'
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const hmac = (clave: Buffer, s: string) => createHmac('sha256', clave).update(s).digest('hex')
@@ -60,6 +62,16 @@ const edad = (nacimiento: string, hoy = new Date()) => {
   const [a, m, d] = nacimiento.split('-').map(Number) as [number, number, number]
   const cumplio = hoy.getUTCMonth() + 1 > m || (hoy.getUTCMonth() + 1 === m && hoy.getUTCDate() >= d)
   return hoy.getUTCFullYear() - a - (cumplio ? 0 : 1)
+}
+
+const plano = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
+
+export function motivoDeRechazo(r: Requisitos, p: Pick<Persona, 'nacimiento' | 'ciudad' | 'provincia'>): string | null {
+  if (edad(p.nacimiento) < r.edadMinima) return `Esta consulta es para personas de ${r.edadMinima} años o más.`
+  const vive = r.lugares.some((l) => plano(l.provincia) === plano(p.provincia) && (!l.ciudad || plano(l.ciudad) === plano(p.ciudad)))
+  if (r.lugares.length && !vive)
+    return `Esta consulta es para quienes tienen domicilio en ${r.lugares.map((l) => (l.ciudad ? `${l.ciudad} (${l.provincia})` : l.provincia)).join(', ')}.`
+  return null
 }
 
 export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentidad): Promise<void> {
@@ -222,8 +234,10 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
     '/permiso', { schema: { body: objeto({ consulta: texto(64) }) } },
     async (pedido) => {
       const cuenta = await cuentaActual(pedido)
-      if (edad(cuenta.nacimiento) < EDAD_MINIMA)
-        throw new Aviso(403, `Esta consulta es para personas de ${EDAD_MINIMA} años o más.`, 'no-habilitado')
+      const requisitos = await o.leerRequisitos(pedido.body.consulta)
+      if (!requisitos) throw new Aviso(404, 'No encontramos esa consulta.')
+      const motivo = motivoDeRechazo(requisitos, cuenta as Pick<Persona, 'nacimiento' | 'ciudad' | 'provincia'>)
+      if (motivo) throw new Aviso(403, motivo, 'no-habilitado')
       // Sale del DNI y no de la cuenta: rehacer la cuenta no da un segundo voto.
       const seudonimo = hmac(o.claveSeudonimos, JSON.stringify([cuenta.dni_hmac, pedido.body.consulta]))
       return { seudonimo, permiso: await firmarPermiso(o.claveFirma, { consulta: pedido.body.consulta, seudonimo }) }

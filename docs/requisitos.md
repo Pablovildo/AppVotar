@@ -109,6 +109,8 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 - **El umbral debe ser más de la mitad de los custodios.** Con 2 de 5, dos custodios podrían abrir un bloque y otros dos el mismo bloque más un voto. La resta revelaría ese voto. Con mayoría, siempre hay alguien en común que se niega.
 - **Un custodio no abre dos conjuntos que se superpongan.** Por la misma razón, debe recordar para siempre qué votos ya contó.
 - **La composición de un bloque se fija una sola vez.** Si se recalculara, un voto demorado podría entrar en un bloque ya abierto y la diferencia lo revelaría.
+- **Los custodios comparan un código antes de intercambiar partes de clave.** El servidor hace de cartero y podría cambiar las claves en el camino. Si lo hace, los códigos no coinciden. Tienen que compararlo por teléfono o en persona.
+- **El sistema no puede saber si los custodios son independientes.** Un administrador podría usar él mismo todas las invitaciones. Por eso los nombres son públicos, y cada custodio debe confirmar en público la huella de la consulta.
 - **La desagregación necesita un diseño propio.** Sus grupos se superponen con los bloques ya publicados, así que choca con la regla anterior. Hay que fijar los grupos de cada voto al emitirlo, publicar un compromiso con ellos y que el custodio revise el plan completo de tablas antes de abrir ninguna.
 
 ### Límites que hay que comunicar
@@ -125,7 +127,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 - **RS-03** Guardar el DNI protegido con una clave externa a la base. Un hash simple se revierte probando todos los números de DNI.
 - **RS-04** No registrar IP, hora exacta ni identificadores junto al voto, tampoco en balanceadores, monitoreo o servicios externos.
 - **RS-05** Guardar contraseñas con Argon2id. Los códigos por email vencen rápido, sirven una vez y tienen intentos limitados.
-- **RS-06** Exigir passkey o llave física a administradores y custodios. **[Supuesto]**
+- **RS-06** Exigir passkey o llave física a administradores y custodios. **[Supuesto]** Los administradores ya la usan. Los custodios entran con la credencial de su archivo de clave: falta protegerlo con una frase o una llave física.
 - **RS-07** Limitar intentos y automatización por cuenta, dispositivo y red.
 - **RS-08** No usar analítica ni código de terceros en las pantallas de identidad y voto.
 - **RS-09** Registrar las acciones administrativas de forma que no puedan alterarse sin que se note.
@@ -163,7 +165,7 @@ A revisar con un abogado:
 1. **Prueba técnica (hecha, ver `packages/cripto`):** cifrar, sumar y abrir un bloque con 2 de 3 custodios.
 2. **Votar (hecha, ver `apps/`):** identidad simulada, cuenta, una pregunta, voto único y comprobante.
 3. **Resultados (hecha, ver `apps/custodio`):** bloques, cierre y bloque final.
-4. **Administración:** alta de consultas, varias preguntas, requisitos y custodios.
+4. **Administración (hecha, ver `apps/servidor/src/admin`):** alta de consultas, varias preguntas, requisitos, custodios que generan su propia clave y registro de acciones. El mínimo por grupo y las dimensiones se configuran en la entrega 5.
 5. **Desagregación:** tablas por dimensión con protección de grupos chicos.
 6. **Piloto real:** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.
 

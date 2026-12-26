@@ -1,4 +1,4 @@
-import type { Consulta, Voto } from '@appvotar/cripto'
+import type { Consulta, Requisitos, Voto } from '@appvotar/cripto'
 
 /** El servidor respondió que no. El mensaje se puede mostrar tal cual. */
 export class ErrorApi extends Error {
@@ -13,12 +13,13 @@ export class SinConexion extends Error {
   }
 }
 
-async function pedir<T>(ruta: string, cuerpo?: object): Promise<T> {
+export async function pedir<T>(ruta: string, cuerpo?: object, metodo = cuerpo ? 'POST' : 'GET'): Promise<T> {
   let r: Response
   let datos: any
   try {
     r = await fetch(`/api/${ruta}`, {
-      ...(cuerpo && { method: 'POST', body: JSON.stringify(cuerpo), headers: { 'content-type': 'application/json' } }),
+      method: metodo,
+      ...(cuerpo && { body: JSON.stringify(cuerpo), headers: { 'content-type': 'application/json' } }),
       signal: AbortSignal.timeout(30_000),
     })
     datos = await r.json()
@@ -29,29 +30,32 @@ async function pedir<T>(ruta: string, cuerpo?: object): Promise<T> {
   return datos
 }
 
-export type Resumen = { id: string; titulo: string; descripcion: string; organizador: string; abierta: boolean }
+export type Fase = 'programada' | 'abierta' | 'cerrando' | 'cerrada' | 'cancelada'
+export type Resumen = { id: string; titulo: string; descripcion: string; organizador: string; abre: string; cierra: string; requisitos: Requisitos; fase: Fase; motivo: string | null }
 export type Resultados = {
-  titulo: string; abierta: boolean; tamanioBloque: number; umbral: number; contados: number; enEspera: number
+  titulo: string; fase: Fase; motivo: string | null; huella: string; custodios: string[]; tamanioBloque: number; umbral: number; contados: number; enEspera: number
   preguntas: { id: string; texto: string; opciones: { nombre: string; votos: number }[] }[]
 }
 export type Panel = {
-  id: string; titulo: string; abierta: boolean; umbral: number; tamanioBloque: number; votos: number; sueltos: number
-  custodios: { numero: number; pendientes: number }[]
+  id: string; titulo: string; estado: string; fase: Fase | 'claves'; umbral: number; tamanioBloque: number; votos: number; sueltos: number
+  custodios: { numero: number; nombre: string; confirmo: boolean; pendientes: number; simulado: boolean }[]
 }
 export type EmailSimulado = { para: string; codigo: string }
 export type Permiso = { seudonimo: string; permiso: string }
 
 export const api = {
   consultas: () => pedir<Resumen[]>('votacion/consultas'),
-  consulta: (id: string) => pedir<{ consulta: Consulta; abierta: boolean }>(`votacion/consultas/${encodeURIComponent(id)}`),
+  consulta: (id: string) => pedir<{ consulta: Consulta; fase: Fase }>(`votacion/consultas/${encodeURIComponent(id)}`),
   comprobantes: (id: string) =>
     pedir<{ comprobantes: string[] }>(`votacion/consultas/${encodeURIComponent(id)}/comprobantes`),
   resultados: (id: string) => pedir<Resultados>(`votacion/consultas/${encodeURIComponent(id)}/resultados`),
-  panel: () => pedir<Panel>('demo/'),
-  panelVotos: (cantidad: number) => pedir('demo/votos', { cantidad }),
-  panelCustodio: (n: number) => pedir<{ bloque: number; publicado: boolean }>(`demo/custodios/${n}`, {}),
-  panelCerrar: () => pedir('demo/cierre', {}),
-  panelNueva: () => pedir('demo/consulta', {}),
+  paneles: () => pedir<{ id: string; titulo: string }[]>('demo/'),
+  panel: (id: string) => pedir<Panel>(`demo/${id}`),
+  panelClaves: (id: string) => pedir(`demo/${id}/claves`, {}),
+  panelVotos: (id: string, cantidad: number) => pedir(`demo/${id}/votos`, { cantidad }),
+  panelCustodio: (id: string, n: number) => pedir<{ bloque: number; publicado: boolean }>(`demo/${id}/custodios/${n}`, {}),
+  panelCerrar: (id: string) => pedir(`demo/${id}/cierre`, {}),
+  panelNueva: () => pedir('demo/', {}),
   sesion: () => pedir<{ activa: boolean; email?: string }>('identidad/sesion'),
   salir: () => pedir('identidad/salir', {}),
   verificar: (dni: string) => pedir<{ ficha: string; nombre: string; yaTeniaCuenta: boolean }>('identidad/verificacion', { dni }),

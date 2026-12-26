@@ -89,3 +89,20 @@ dl.datos div + div { margin-top: 0; }
 .custodios li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; min-height: 4rem; border-bottom: 1px solid var(--linea); }
 .secundario[aria-disabled='true'] { border-color: var(--suave); color: var(--suave); cursor: wait; }
 @media (forced-colors: active) { .barra span { background: CanvasText; } }
+
+.campo textarea { width: 100%; margin-top: .25rem; padding: .5rem .75rem; border: 2px solid var(--linea); border-radius: .5rem; font: inherit; color: inherit; }
+.grupo { margin: 0 0 1rem; padding: .25rem 1rem 1rem; border: 1px solid var(--linea); border-radius: .75rem; min-width: 0; }
+.grupo legend { margin: 0; padding: 0 .5rem; font-weight: 700; }
+.fila { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-bottom: .75rem; }
+.fila .campo { flex: 1 1 12rem; margin: 0; }
+.fila > input { flex: 1 1 10rem; min-width: 0; min-height: 2.75rem; padding: .25rem .5rem; border: 2px solid var(--linea); border-radius: .5rem; font-size: 1rem; }
+.fila > .enlace { align-self: flex-end; min-height: 3.25rem; }
+.chico { min-height: 2.75rem; padding: .375rem 1rem; }
+.casilla { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; margin: 1.25rem 0; cursor: pointer; }
+.casilla input { flex: none; width: 1.5rem; height: 1.5rem; accent-color: var(--accion); }
+.etiqueta { padding: .125rem .625rem; border: 1px solid var(--linea); border-radius: 1rem; background: var(--fondo); font-size: 1rem; }
+.enlaces { padding: 0; list-style: none; }
+.registro li { margin-bottom: 1rem; }
+.registro .ayuda { display: block; }
+.comando { padding: 1rem; border-radius: .5rem; background: var(--fondo); font: 1rem/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+a.enlace { display: inline-flex; align-items: center; }

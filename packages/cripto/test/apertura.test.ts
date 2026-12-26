@@ -33,6 +33,16 @@ describe('las claves', () => {
 
   it('rechaza bloques menores a 50 y preguntas sin voto en blanco', () => {
     expect(() => validarConfig({ ...config, tamanioBloque: 49 })).toThrow('50')
-    expect(() => validarConfig({ ...config, preguntas: [{ id: 'p', texto: '', opciones: ['A', 'B'] }] })).toThrow('blanco')
+    expect(() => validarConfig({ ...config, preguntas: [{ id: 'p', texto: '', opciones: ['A', 'B', 'C'] }] })).toThrow('blanco')
+  })
+
+  it.each([
+    ['cierre anterior a la apertura', { cierra: config.abre }],
+    ['fecha ambigua', { abre: '01/02/2030' }],
+    ['edad menor a 16', { requisitos: { edadMinima: 15, lugares: [] } }],
+    ['custodios repetidos', { nombresCustodios: ['Ana', 'ana ', 'Caro'] }],
+    ['custodio sin nombre', { nombresCustodios: ['Ana', 'Beto'] }],
+  ])('rechaza %s', (_caso, cambio) => {
+    expect(() => validarConfig({ ...config, ...cambio })).toThrow()
   })
 })

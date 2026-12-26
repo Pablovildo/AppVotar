@@ -1,3 +1,4 @@
+export { huella } from './base.ts'
 export * from './apertura.ts'
 export * from './bloques.ts'
 export * from './claves.ts'

@@ -4,7 +4,8 @@ import { api, ErrorApi, type Resumen } from './api.ts'
 import { Ingreso } from './Ingreso.tsx'
 import { PanelDemo } from './PanelDemo.tsx'
 import { Resultados } from './Resultados.tsx'
-import { alEnviar, Boton, Campo, Error_, Pantalla, useAccion } from './ui.tsx'
+import { fecha, paraQuien } from './textos.ts'
+import { alEnviar, Boton, Campo, Error_, Pantalla, Simulacion, useAccion } from './ui.tsx'
 import { Votar } from './Votar.tsx'
 
 type Vista =
@@ -15,6 +16,10 @@ type Vista =
   | { t: 'buscar'; id: string }
   | { t: 'resultados'; id: string }
   | { t: 'panel' }
+
+const SITUACION = {
+  programada: 'Todavía no abrió.', abierta: '', cerrando: 'Esta consulta ya cerró.', cerrada: 'Esta consulta ya cerró.', cancelada: 'Esta consulta fue cancelada.',
+}
 
 export function App() {
   const [vista, setVista] = useState<Vista>({ t: 'inicio' })
@@ -77,17 +82,20 @@ export function App() {
                 <h2>{c.titulo}</h2>
                 <p>{c.descripcion}</p>
                 <p className="ayuda">Organiza: {c.organizador}</p>
-                {c.abierta
+                <p className="ayuda">{paraQuien(c.requisitos)}</p>
+                <p className="ayuda">{c.fase === 'programada' ? `Abre: ${fecha(c.abre)}` : `Cierra: ${fecha(c.cierra)}`}</p>
+                {c.fase === 'abierta'
                   ? <Boton ocupado={ocupado} onClick={() => ejecutar(() => participar(c.id))}>Participar</Boton>
-                  : <p><strong>Esta consulta ya cerró.</strong></p>}
-                <p><button type="button" className="enlace" onClick={() => ir({ t: 'resultados', id: c.id })}>
-                  {c.abierta ? 'Ver resultados parciales' : 'Ver resultados'}
+                  : <p><strong>{SITUACION[c.fase]}</strong>{c.motivo && ` Motivo: ${c.motivo}`}</p>}
+                {c.fase !== 'programada' && <><p><button type="button" className="enlace" onClick={() => ir({ t: 'resultados', id: c.id })}>
+                  {c.fase === 'abierta' ? 'Ver resultados parciales' : 'Ver resultados'}
                 </button></p>
-                <p><button type="button" className="enlace" onClick={() => ir({ t: 'buscar', id: c.id })}>Verificar un comprobante</button></p>
+                <p><button type="button" className="enlace" onClick={() => ir({ t: 'buscar', id: c.id })}>Verificar un comprobante</button></p></>}
               </article>
             ))}
             {consultas?.length === 0 && <p>No hay consultas por ahora.</p>}
             <p className="ayuda">Las consultas son informativas. No son una elección oficial.</p>
+            <p><a className="enlace" href="#admin">Administrar consultas</a></p>
           </Pantalla>
         )
       case 'ingreso':
@@ -129,9 +137,9 @@ export function App() {
 
   return (
     <>
-      <aside className="simulacion" aria-label="Aviso"><strong>Simulación.</strong> No uses datos reales. Los votos no tienen validez.{' '}
+      <Simulacion>
         {vista.t !== 'panel' && <button type="button" onClick={() => ir({ t: 'panel' })}>Panel de la demo</button>}
-      </aside>
+      </Simulacion>
       <header>
         <span className="marca">AppVotar</span>
         {email && <button type="button" onClick={salir}>Cerrar sesión</button>}

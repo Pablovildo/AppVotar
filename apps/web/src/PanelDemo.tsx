@@ -2,20 +2,31 @@ import { useEffect, useState } from 'react'
 import { api, type Panel } from './api.ts'
 import { Boton, Error_, Pantalla, useAccion } from './ui.tsx'
 
-/** Solo existe en la demo: permite que una persona haga de votantes, custodios y administrador. */
+const ESTADO: Record<string, string> = {
+  claves: 'Esperando claves', programada: 'Programada', abierta: 'Abierta', cerrando: 'Cerrando', cerrada: 'Cerrada', cancelada: 'Cancelada',
+}
+
+/** Solo existe en la demo: permite que una persona haga de votantes y custodios. */
 export function PanelDemo({ volver, verResultados }: { volver: () => void; verResultados: (id: string) => void }) {
+  const [consultas, setConsultas] = useState<{ id: string; titulo: string }[]>([])
   const [p, setP] = useState<Panel>()
   const [aviso, setAviso] = useState('')
   const { ocupado, error, ejecutar } = useAccion()
-  const hacer = (f: () => Promise<string>) => ejecutar(async () => {
+  const cargar = async (id?: string) => {
+    const lista = await api.paneles()
+    setConsultas(lista)
+    const elegida = id ?? lista[0]?.id
+    setP(elegida ? await api.panel(elegida) : undefined)
+  }
+  const hacer = (f: () => Promise<string>, id = p?.id) => ejecutar(async () => {
     setAviso('')
     try {
       setAviso(await f())
     } finally {
-      setP(await api.panel())
+      await cargar(id)
     }
   })
-  useEffect(() => void ejecutar(async () => setP(await api.panel())), [])
+  useEffect(() => void ejecutar(() => cargar()), [])
   const accion = (texto: string, f: () => Promise<string>) => (
     <button type="button" className="secundario" aria-disabled={ocupado} onClick={() => hacer(f)}>{texto}</button>
   )
@@ -24,51 +35,71 @@ export function PanelDemo({ volver, verResultados }: { volver: () => void; verRe
     <Pantalla titulo="Panel de la demo" volver={volver}>
       <p>Acá hacés el papel de los demás. En la aplicación real este panel no existe.</p>
       {p && <>
-        <p><strong>{p.titulo}</strong></p>
+        <div className="campo">
+          <label htmlFor="consulta">Consulta</label>
+          <select id="consulta" value={p.id} disabled={ocupado} onChange={(e) => {
+            const { value } = e.target
+            setAviso('')
+            void ejecutar(() => cargar(value))
+          }}>
+            {consultas.map((c) => <option key={c.id} value={c.id}>{c.titulo}</option>)}
+          </select>
+        </div>
         <dl className="datos">
-          <div><dt>Estado</dt><dd>{p.abierta ? 'Abierta' : 'Cerrada'}</dd></div>
+          <div><dt>Estado</dt><dd>{ESTADO[p.fase]}</dd></div>
           <div><dt>Votos</dt><dd>{p.votos}</dd></div>
           <div><dt>Sin bloque</dt><dd>{p.sueltos}</dd></div>
         </dl>
       </>}
       <div role="status">{ocupado ? <p className="aviso">Trabajando. Puede tardar unos segundos…</p> : aviso && <p className="bien">{aviso}</p>}</div>
       <Error_>{error}</Error_>
-      {p && <>
-        {p.abierta && <section>
-          <h2>1. Sumar votantes</h2>
-          <p>Con {p.tamanioBloque * 2} votos se arma el primer bloque de {p.tamanioBloque}. Siempre queda uno retenido hasta el cierre.</p>
-          <div className="botones">
-            {accion('Agregar 1 voto', () => api.panelVotos(1).then(() => 'Se agregó 1 voto ficticio.'))}
-            {accion('Agregar 50 votos', () => api.panelVotos(50).then(() => 'Se agregaron 50 votos ficticios.'))}
-          </div>
-        </section>}
-        <section>
-          <h2>{p.abierta ? '2' : '1'}. Hacer de custodio</h2>
-          <p>Hacen falta {p.umbral} de {p.custodios.length} para publicar cada bloque.</p>
-          <ul className="custodios">
-            {p.custodios.map((c) => (
-              <li key={c.numero}>
-                <span>Custodio {c.numero}</span>
-                {c.pendientes
+      {p?.fase === 'claves' && <section>
+        <h2>Generar las claves</h2>
+        <p>Los custodios que no se sumaron con su propia herramienta generan su clave acá. Después hay que publicar la consulta desde la administración.</p>
+        <ul>{p.custodios.map((c) => <li key={c.numero}>{c.nombre}: {c.confirmo ? 'listo' : 'pendiente'}</li>)}</ul>
+        {accion('Hacer de los custodios', () => api.panelClaves(p.id).then(() => 'Los custodios simulados hicieron su parte.'))}
+      </section>}
+      {p?.fase === 'abierta' && <section>
+        <h2>Sumar votantes</h2>
+        <p>Con {p.tamanioBloque * 2} votos se arma el primer bloque de {p.tamanioBloque}. Siempre queda uno retenido hasta el cierre.</p>
+        <div className="botones">
+          {accion('Agregar 1 voto', () => api.panelVotos(p.id, 1).then(() => 'Se agregó 1 voto ficticio.'))}
+          {accion('Agregar 50 votos', () => api.panelVotos(p.id, 50).then(() => 'Se agregaron 50 votos ficticios.'))}
+        </div>
+      </section>}
+      {p && (p.fase === 'abierta' || p.fase === 'cerrada') && <section>
+        <h2>Hacer de custodio</h2>
+        <p>Hacen falta {p.umbral} de {p.custodios.length} para publicar cada bloque.</p>
+        <ul className="custodios">
+          {p.custodios.map((c) => (
+            <li key={c.numero}>
+              <span>{c.nombre}</span>
+              {!c.simulado ? <span className="ayuda">Usa su propia herramienta</span>
+                : c.pendientes
                   ? accion(`Abrir un bloque (${c.pendientes})`, async () => {
-                      const r = await api.panelCustodio(c.numero)
-                      return `El custodio ${c.numero} abrió su parte del bloque ${r.bloque}. ${r.publicado ? 'El total ya es público.' : 'Falta otro custodio.'}`
+                      const r = await api.panelCustodio(p.id, c.numero)
+                      return `${c.nombre} abrió su parte del bloque ${r.bloque}. ${r.publicado ? 'El total ya es público.' : 'Falta otro custodio.'}`
                     })
                   : <span className="ayuda">Sin bloques pendientes</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section>
-          <h2>{p.abierta ? '3. Cerrar la consulta' : '2. Empezar otra'}</h2>
-          {p.abierta
-            ? <><p>No se aceptan más votos. El último bloque absorbe a los que quedaron sueltos.</p>
-              {accion('Cerrar la consulta', () => api.panelCerrar().then(() => 'La consulta cerró.'))}</>
-            : <><p>Crea una consulta igual, con claves nuevas.</p>
-              {accion('Crear una nueva ronda', () => api.panelNueva().then(() => 'Se creó una nueva ronda.'))}</>}
-        </section>
-        <Boton onClick={() => verResultados(p.id)}>Ver resultados</Boton>
-      </>}
+            </li>
+          ))}
+        </ul>
+      </section>}
+      {p?.fase === 'abierta' && <section>
+        <h2>Cerrar la consulta</h2>
+        <p>Es un atajo de la demo: una consulta real solo cierra en su fecha. El último bloque absorbe a los votos sueltos.</p>
+        {accion('Cerrar la consulta', () => api.panelCerrar(p.id).then(() => 'La consulta cerró.'))}
+      </section>}
+      {p?.estado !== 'claves' && p?.fase !== 'abierta' && !ocupado && <section>
+        <h2>Empezar otra</h2>
+        <p>Crea una consulta de ejemplo ya publicada. Para armar la tuya, usá la administración.</p>
+        <button type="button" className="secundario" onClick={() => hacer(async () => {
+          await api.panelNueva()
+          await cargar()
+          return 'Se creó una nueva ronda. Elegila en la lista de arriba.'
+        })}>Crear una nueva ronda</button>
+      </section>}
+      {p && ['abierta', 'cerrando', 'cerrada', 'cancelada'].includes(p.fase) && <Boton onClick={() => verResultados(p.id)}>Ver resultados</Boton>}
     </Pantalla>
   )
 }

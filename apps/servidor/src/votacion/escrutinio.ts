@@ -20,9 +20,9 @@ export async function armarBloques(bd: Bd, consulta: Consulta, cerrar = false): 
   }
   await bd.transaccion(async (q) => {
     // Espera a los votos en curso y frena a los nuevos hasta terminar.
-    const [fila] = await q.consultar('SELECT abierta FROM consultas WHERE id = $1 FOR UPDATE', [id])
-    if (!fila?.abierta) return // Al cerrar ya se armaron todos.
-    if (cerrar) await q.consultar('UPDATE consultas SET abierta = false WHERE id = $1', [id])
+    const [fila] = await q.consultar('SELECT estado FROM consultas WHERE id = $1 FOR UPDATE', [id])
+    if (fila?.estado !== 'publicada') return // Al cerrar ya se armaron todos.
+    if (cerrar) await q.consultar(`UPDATE consultas SET estado = 'cerrada' WHERE id = $1`, [id])
     const [{ n }] = await q.consultar(
       'SELECT count(*)::int AS n FROM votos WHERE consulta_id = $1 AND bloque IS NULL', [id]) as [{ n: number }]
     const [{ ultimo }] = await q.consultar(
@@ -39,6 +39,12 @@ export async function armarBloques(bd: Bd, consulta: Consulta, cerrar = false): 
 }
 
 export const cerrarConsulta = (bd: Bd, consulta: Consulta): Promise<void> => armarBloques(bd, consulta, true)
+
+/** Cierra las consultas cuya fecha ya pasó. Es seguro llamarla desde varios servidores a la vez. */
+export async function cerrarVencidas(bd: Bd): Promise<void> {
+  for (const { datos } of await bd.consultar(`SELECT datos FROM consultas WHERE estado = 'publicada' AND now() >= cierra`))
+    await cerrarConsulta(bd, datos)
+}
 
 export type BloqueParaCustodio = { numero: number; cantidad: number; entregado: boolean; abierto: boolean }
 
@@ -80,7 +86,8 @@ export async function recibirParte(bd: Bd, consulta: Consulta, numero: number, p
 
 export type Resultados = {
   titulo: string
-  abierta: boolean
+  huella: string
+  custodios: readonly string[]
   tamanioBloque: number
   umbral: number
   /** Votos incluidos en los totales publicados. */
@@ -91,13 +98,13 @@ export type Resultados = {
 }
 
 /** Solo acumulados. Mientras está abierta no se informa cuántos votos esperan su bloque. */
-export async function leerResultados(bd: Bd, consulta: Consulta, abierta: boolean): Promise<Resultados> {
-  const { id, titulo, tamanioBloque, umbral, preguntas } = consulta.config
+export async function leerResultados(bd: Bd, consulta: Consulta): Promise<Resultados> {
+  const { id, titulo, tamanioBloque, umbral, preguntas, nombresCustodios } = consulta.config
   const bloques = await bd.consultar('SELECT cantidad, resultado FROM bloques WHERE consulta_id = $1', [id])
   const abiertos = bloques.filter((b) => b.resultado)
   const sumar = (lista: typeof bloques) => lista.reduce((s, b) => s + b.cantidad, 0)
   return {
-    titulo, abierta, tamanioBloque, umbral,
+    titulo, huella: consulta.huella, custodios: nombresCustodios, tamanioBloque, umbral,
     contados: sumar(abiertos),
     enEspera: sumar(bloques) - sumar(abiertos),
     preguntas: preguntas.map((p) => ({

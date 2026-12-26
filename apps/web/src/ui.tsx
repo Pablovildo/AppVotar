@@ -18,6 +18,10 @@ export function Pantalla(p: { titulo: string; paso?: string; volver?: (() => voi
   )
 }
 
+export const Simulacion = ({ children }: { children?: ReactNode }) => (
+  <aside className="simulacion" aria-label="Aviso"><strong>Simulación.</strong> No uses datos reales. Los votos no tienen validez. {children}</aside>
+)
+
 /** Ejecuta una acción mostrando espera y error, y evita el doble toque. */
 export function useAccion() {
   const [ocupado, setOcupado] = useState(false)

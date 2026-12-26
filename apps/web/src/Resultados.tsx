@@ -13,7 +13,7 @@ export function Resultados({ id, volver }: { id: string; volver: () => void }) {
   useEffect(() => void cargar(), [id])
 
   return (
-    <Pantalla titulo={!r || r.abierta ? 'Resultados parciales' : r.enEspera ? 'Resultados en recuento' : 'Resultados finales'} volver={volver}>
+    <Pantalla titulo={!r || r.fase !== 'cerrada' ? 'Resultados parciales' : r.enEspera ? 'Resultados en recuento' : 'Resultados finales'} volver={volver}>
       <Error_>{error}</Error_>
       {!r && !error && <p>Cargando…</p>}
       {r && <>
@@ -33,23 +33,28 @@ export function Resultados({ id, volver }: { id: string; volver: () => void }) {
             </ul>
           </section>
         ))}
-        {(r.abierta || r.enEspera > 0) &&
+        {(r.fase !== 'cerrada' || r.enEspera > 0) && r.fase !== 'cancelada' &&
           <button type="button" className="secundario" aria-disabled={ocupado} onClick={cargar}>{ocupado ? 'Actualizando…' : 'Actualizar'}</button>}
         <h2>Cómo se cuentan</h2>
         <p>Los votos se suman cifrados, de a {numero.format(r.tamanioBloque)} o más. {r.umbral} custodios tienen que ponerse de acuerdo para abrir cada total. Ningún voto se abre por separado.</p>
+        <p>Custodios: {r.custodios.join(', ')}.</p>
+        <p className="ayuda cortar">Huella de la consulta: {r.huella.slice(0, 24).toUpperCase().match(/.{4}/g)!.join('-')}. Los custodios ven la misma: si cambia, alguien modificó la consulta.</p>
       </>}
     </Pantalla>
   )
 }
 
 function estado(r: Datos): string {
+  if (r.fase === 'cancelada') return `La consulta fue cancelada. Motivo: ${r.motivo}. ${r.contados ? `Lo publicado hasta ese momento incluye ${cuantos(r.contados)}.` : 'No se publicaron resultados.'}`
+  if (r.fase === 'cerrando') return 'La consulta acaba de cerrar. Estamos preparando el último bloque. Actualizá en unos segundos.'
+  const abierta = r.fase === 'abierta'
   const espera = `Hay ${cuantos(r.enEspera)} más esperando que los custodios abran el total.`
   if (r.contados + r.enEspera === 0)
-    return r.abierta
+    return abierta
       ? `Todavía no hay resultados. Los primeros se publican al llegar a ${cuantos(r.tamanioBloque * 2)}, para que nadie pueda deducir qué votó cada persona.`
       : `La consulta cerró con menos de ${cuantos(r.tamanioBloque)}. No publicamos el resultado porque con tan pocos se podría deducir qué votó alguien.`
   if (r.contados === 0) return `Todavía no se abrió ningún total. Hay ${cuantos(r.enEspera)} esperando a los custodios.`
-  const base = r.abierta
+  const base = abierta
     ? `Incluye ${cuantos(r.contados)}. La consulta sigue abierta y puede haber más votos, que se publican por bloques.`
     : r.enEspera ? `Incluye ${cuantos(r.contados)}.` : `Participaron ${numero.format(r.contados)} personas. Se contaron todos los votos.`
   return r.enEspera ? `${base} ${espera}` : base

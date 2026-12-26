@@ -21,15 +21,30 @@ Abrí `http://localhost:8080`. Los emails se muestran en pantalla y las personas
 
 El **Panel de la demo**, en el aviso amarillo, te deja hacer el papel de los demás: agregar votos inventados, abrir bloques como custodio y cerrar la consulta. Para ver los primeros resultados hacen falta 100 votos y 2 custodios.
 
+### Administrar
+
+La primera vez, la demo muestra en la terminal un enlace para crear el primer administrador. Pide una passkey: huella, rostro o PIN del dispositivo. Después se entra desde **Administrar consultas**, al pie del inicio.
+
+1. Creá la consulta y revisá el borrador.
+2. Invitá a los custodios. Cada uno recibe un enlace propio.
+3. Los custodios generan su clave. En la demo podés hacerlo por ellos desde el panel.
+4. Publicá. Desde ese momento no se puede modificar, solo cancelar.
+
 ### Actuar como custodio desde la terminal
 
-Es la herramienta que usaría un custodio real en su propio equipo. Con la demo andando:
+Es la herramienta que usaría un custodio real en su propio equipo. Con la demo andando y el enlace de invitación:
 
 ```bash
-npm run custodio -- datos/entrega-3/custodios/terreno-estacion/custodio-1.json
+npm run custodio -- "http://localhost:8080/#custodio=..." mi-clave.json
 ```
 
-Al lado de la credencial se crea un archivo `.abiertos`. **No lo borres:** es la memoria que impide abrir dos veces el mismo voto. Para mudar la credencial de equipo hay que mover los dos archivos juntos.
+Para seguir, tanto con la clave como con la apertura de bloques, se usa solo el archivo:
+
+```bash
+npm run custodio -- mi-clave.json
+```
+
+**Guardá bien ese archivo y el `.abiertos` que aparece al lado.** El primero es tu parte de la clave. El segundo es la memoria que impide contar dos veces el mismo voto. Para cambiar de equipo hay que mover los dos juntos.
 
 ### Desde el celular
 
@@ -42,7 +57,8 @@ El cifrado del navegador exige HTTPS, así que no alcanza con abrir la direcció
 | `apps/web` | Aplicación para el votante. Cifra el voto en el dispositivo |
 | `apps/servidor/src/identidad` | Validación, cuenta y permisos. Conoce a la persona, no recibe votos |
 | `apps/servidor/src/votacion` | Votos cifrados y comprobantes. Conoce un seudónimo, no a la persona |
-| `apps/custodio` | Herramienta del custodio. Verifica los votos por su cuenta antes de abrir un total |
+| `apps/servidor/src/admin` | Administradores, alta de consultas y registro de acciones |
+| `apps/custodio` | Herramienta del custodio. Genera su clave y verifica los votos por su cuenta antes de abrir un total |
 | `packages/cripto` | Cifrado, custodios y apertura de totales |
 
 Cada servicio tiene su propia base. Lo único que pasa de uno a otro es un permiso firmado, válido por 10 minutos, con un seudónimo distinto para cada consulta.
@@ -53,6 +69,7 @@ Cada servicio tiene su propia base. Lo único que pasa de uno a otro es un permi
 |---|---|
 | `PUERTO`, `HOST` | Dirección de la demo. Por defecto `8080` y `127.0.0.1` |
 | `BD_IDENTIDAD`, `BD_VOTACION` | URL de PostgreSQL. Sin ellas se usa uno embebido |
+| `ORIGEN` | Dirección pública exacta. Las passkeys solo funcionan ahí |
 | `DATOS` | Carpeta de bases embebidas y claves de la demo |
 | `BD_PRUEBAS` | URL de PostgreSQL para correr las pruebas contra una base real |
 
@@ -74,5 +91,8 @@ Además de lo que indica el README de criptografía:
 - Correr los dos servicios en procesos separados, con usuarios de base y claves propias. En la demo comparten proceso.
 - Límite de intentos compartido entre servidores. Hoy vive en la memoria de cada proceso.
 - Configurar proxies y monitoreo para que no guarden IP ni horario de los votos.
-- Quitar el panel de la demo y hacer que cada custodio genere su clave en su propio equipo. Hoy el servidor crea las tres, así que podría abrir votos.
+- Quitar el panel de la demo: tiene en el servidor las claves de los custodios que simula, así que podría abrir votos.
+- Distribuir la herramienta del custodio firmada y por un canal independiente, y proteger el archivo de clave con una frase.
+- Exigir dos administradores para publicar o cancelar, y poder dar de baja a uno. Hoy alcanza con uno.
+- Guardar fuera del sistema la última huella del registro de acciones.
 - Publicar la huella de cada consulta por un canal independiente, para que nadie pueda reemplazar la clave.

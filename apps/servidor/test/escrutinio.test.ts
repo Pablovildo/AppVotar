@@ -19,14 +19,7 @@ describe('con votos reales', () => {
   let pedir: Pedir
   beforeAll(async () => {
     t = await preparar()
-    pedir = async (ruta, ficha, cuerpo) => {
-      const r = await t.app.inject({
-        method: cuerpo ? 'POST' : 'GET', url: `/api/votacion/${ruta}`,
-        headers: { authorization: `Bearer ${ficha}` }, ...(cuerpo && { payload: cuerpo }),
-      })
-      if (r.statusCode !== 200) throw new Error(r.json().mensaje)
-      return r.json()
-    }
+    pedir = t.pedir
   }, 60_000)
   afterAll(() => t.cerrar())
   const resultados = () => t.get(`votacion/consultas/${t.consulta.config.id}/resultados`)
@@ -34,7 +27,7 @@ describe('con votos reales', () => {
     for (let i = desde; i < hasta; i++)
       expect(await guardarVoto(t.bdV, t.consulta, `s${i}`, await cifrarVoto(t.consulta, `s${i}`, { destino: OPCIONES[i % 4]! }))).toBe(true)
   }
-  const herramienta = (n: number) => abrirHerramienta(t.archivoCustodio('', n), pedir)
+  const herramienta = (n: number) => abrirHerramienta(t.archivoCustodio(t.consulta.config.id, n), pedir)
   const abrirTodo = async (n: number) => {
     const h = await herramienta(n)
     try {
@@ -56,7 +49,7 @@ describe('con votos reales', () => {
     expect(await resultados()).toMatchObject({ contados: 0, enEspera: 50 })
     expect(await abrirTodo(3)).toEqual([true])
     const parcial = await resultados()
-    expect(parcial).toMatchObject({ contados: 50, enEspera: 0, abierta: true })
+    expect(parcial).toMatchObject({ contados: 50, enEspera: 0, fase: 'abierta' })
     expect(totales(parcial)).toEqual(esperado(50))
 
     await votar(100, 107)
@@ -64,7 +57,7 @@ describe('con votos reales', () => {
     expect(await resultados()).toEqual(parcial)
     await cerrarConsulta(t.bdV, t.consulta)
     await cerrarConsulta(t.bdV, t.consulta) // repetir el cierre no cambia nada
-    expect(await resultados()).toMatchObject({ contados: 50, enEspera: 57, abierta: false })
+    expect(await resultados()).toMatchObject({ contados: 50, enEspera: 57, fase: 'cerrada' })
     expect(await abrirTodo(2)).toEqual([false])
     expect(await abrirTodo(1)).toEqual([true])
     const final = await resultados()
@@ -78,7 +71,8 @@ describe('con votos reales', () => {
       const uno = (await pedir('custodio/bloques/1', ficha)).votos as Voto[]
       return { votos: [...uno, (await pedir('custodio/bloques/2', ficha)).votos[0]] }
     }
-    const h = await abrirHerramienta(t.archivoCustodio('', 1), tramposo)
+    const h = await abrirHerramienta(t.archivoCustodio(t.consulta.config.id, 1), tramposo)
+    expect(h.claveLista).toBe(true)
     await expect(h.abrir((await h.pendientes())[0]!)).rejects.toThrow('ya se contó')
     await expect(herramienta(1)).rejects.toThrow('otra ventana')
     h.cerrar()
@@ -87,11 +81,11 @@ describe('con votos reales', () => {
 
   it('exige la credencial correcta y rechaza partes falsas', async () => {
     await expect(pedir('custodio/bloques', 'falsa')).rejects.toThrow('inválida')
-    const [uno] = t.credenciales
+    const [uno] = t.fichas
     const parte = (await t.bdV.consultar('SELECT parte FROM partes WHERE bloque = 1 AND custodio = 3'))[0]!.parte
-    await expect(pedir('custodio/bloques/1', uno!.ficha, parte)).rejects.toThrow('no corresponde')
-    await expect(pedir('custodio/bloques/1', uno!.ficha, { ...parte, custodio: 1 })).rejects.toThrow('no es válida')
-    await expect(pedir('custodio/bloques/99', uno!.ficha)).rejects.toThrow('No encontramos')
+    await expect(pedir('custodio/bloques/1', uno!, parte)).rejects.toThrow('no corresponde')
+    await expect(pedir('custodio/bloques/1', uno!, { ...parte, custodio: 1 })).rejects.toThrow('no es válida')
+    await expect(pedir('custodio/bloques/99', uno!)).rejects.toThrow('No encontramos')
   })
 })
 
@@ -114,7 +108,7 @@ describe('armado de bloques', () => {
       // Votos de relleno: acá importa la concurrencia, no el cifrado.
       await t.bdV.consultar(
         `INSERT INTO votos (consulta_id, seudonimo, comprobante, voto)
-         SELECT id, $2, $3, '{}' FROM consultas WHERE id = $1 AND abierta FOR SHARE`,
+         SELECT id, $2, $3, '{}' FROM consultas WHERE id = $1 AND estado = 'publicada' FOR SHARE`,
         [id, randomBytes(8).toString('hex'), randomBytes(4).toString('hex')])
       await armarBloques(t.bdV, t.consulta)
     }
@@ -137,7 +131,7 @@ describe('armado de bloques', () => {
       `INSERT INTO votos (consulta_id, seudonimo, comprobante, voto) SELECT $1, n::text, n::text, '{}' FROM generate_series(1, 49) n`,
       [otra.consulta.config.id])
     await cerrarConsulta(otra.bdV, otra.consulta)
-    expect(await otra.get(`votacion/consultas/${otra.consulta.config.id}/resultados`)).toMatchObject({ abierta: false, contados: 0, enEspera: 0 })
+    expect(await otra.get(`votacion/consultas/${otra.consulta.config.id}/resultados`)).toMatchObject({ fase: 'cerrada', contados: 0, enEspera: 0 })
     expect((await otra.get(`votacion/consultas/${otra.consulta.config.id}/comprobantes`)).comprobantes).toHaveLength(0)
     await otra.cerrar()
   }, 60_000)

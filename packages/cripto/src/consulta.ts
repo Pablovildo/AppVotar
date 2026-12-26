@@ -6,14 +6,27 @@ export const EN_BLANCO = 'Voto en blanco'
 
 export type Pregunta = { readonly id: string; readonly texto: string; readonly opciones: readonly string[] }
 
+/** Sin lugares, puede participar todo el país. Sin ciudad, toda la provincia. */
+export type Requisitos = {
+  readonly edadMinima: number
+  readonly lugares: readonly { readonly provincia: string; readonly ciudad: string }[]
+}
+
 export type ConfigConsulta = {
   readonly id: string
   readonly titulo: string
   readonly descripcion: string
   readonly organizador: string
   readonly preguntas: readonly Pregunta[]
+  /** Mezcla las opciones en cada pantalla. El voto en blanco queda siempre al final. */
+  readonly ordenAleatorio: boolean
+  /** Fechas en formato ISO, en UTC. */
+  readonly abre: string
+  readonly cierra: string
+  readonly requisitos: Requisitos
   readonly tamanioBloque: number
   readonly custodios: number
+  readonly nombresCustodios: readonly string[]
   readonly umbral: number
 }
 
@@ -37,16 +50,26 @@ export function validarUmbral(custodios: number, umbral: number): void {
 }
 
 export const PISO_VOTOS = 50
+export const PISO_EDAD = 16
+const esFecha = (s: string) => !Number.isNaN(Date.parse(s)) && new Date(s).toISOString() === s
 
 export function validarConfig(c: ConfigConsulta): void {
   validarUmbral(c.custodios, c.umbral)
   if (!enteroPositivo(c.tamanioBloque) || c.tamanioBloque < PISO_VOTOS)
     throw new Error(`El bloque no puede tener menos de ${PISO_VOTOS} votos`)
+  if (!esFecha(c.abre) || !esFecha(c.cierra) || c.abre >= c.cierra) throw new Error('El cierre debe ser posterior a la apertura')
+  const { edadMinima, lugares } = c.requisitos
+  if (!enteroPositivo(edadMinima) || edadMinima < PISO_EDAD || edadMinima > 100)
+    throw new Error(`La edad mínima debe estar entre ${PISO_EDAD} y 100 años`)
+  if (lugares.some((l) => !l.provincia)) throw new Error('Cada lugar necesita una provincia')
+  const nombres = c.nombresCustodios.map((n) => n.trim().toLowerCase())
+  if (nombres.length !== c.custodios || nombres.some((n) => !n) || new Set(nombres).size !== nombres.length)
+    throw new Error('Cada custodio necesita un nombre distinto')
   if (!c.id || c.preguntas.length === 0) throw new Error('La consulta necesita id y al menos una pregunta')
   if (new Set(c.preguntas.map((p) => p.id)).size !== c.preguntas.length) throw new Error('Preguntas repetidas')
   for (const p of c.preguntas) {
-    if (!p.id || new Set(p.opciones).size !== p.opciones.length || p.opciones.length < 2)
-      throw new Error('Cada pregunta necesita id y opciones distintas')
+    if (!p.id || new Set(p.opciones).size !== p.opciones.length || p.opciones.length < 3 || p.opciones.some((o) => !o))
+      throw new Error('Cada pregunta necesita al menos 2 opciones distintas, además del voto en blanco')
     if (p.opciones.filter((o) => o === EN_BLANCO).length !== 1)
       throw new Error('Cada pregunta debe incluir el voto en blanco')
   }

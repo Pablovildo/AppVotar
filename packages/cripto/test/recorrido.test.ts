@@ -17,7 +17,7 @@ describe('recorrido completo', () => {
   }, 60_000)
 
   it('funciona con 3 de 5 custodios', async () => {
-    const otra = await preparar({ ...config, id: 'otra', custodios: 5, umbral: 3 })
+    const otra = await preparar({ ...config, id: 'otra', custodios: 5, umbral: 3, nombresCustodios: ['a', 'b', 'c', 'd', 'e'] })
     const vs = await Promise.all(Array.from({ length: 50 }, (_, i) => cifrarVoto(otra.consulta, `v${i}`, eleccion(i))))
     const partes = await Promise.all([1, 2, 4].map((i) => otra.custodios[i]!.abrir(vs)))
     expect(await combinarApertura(otra.consulta, vs, partes)).toEqual(contar(0, 50))
