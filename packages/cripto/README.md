@@ -44,6 +44,6 @@ Verificar un millón de votos lleva unas 13 horas de CPU, y 30 millones unos 16 
 ## Qué falta
 
 - Comprobar que cada voto pertenece a una persona real, contra un registro público de votos.
-- Desagregación por grupos.
+- Revisar la generación de claves a la luz de [este trabajo de 2024](https://eprint.iacr.org/2024/915), que advierte sobre una referencia insegura muy usada en votaciones.
 - Revisar fugas por tiempo de cómputo: los números grandes de JavaScript no operan en tiempo constante.
 - `threshold-elgamal` declara Node 24.14 o superior. Se probó con Node 22 y funciona, pero conviene usar 24.

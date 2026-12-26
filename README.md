@@ -5,6 +5,7 @@ Consultas ciudadanas con identidad validada y voto secreto. **Es una demo simula
 - [Requisitos y plan de entregas](docs/requisitos.md)
 - [Cómo se protege el voto](packages/cripto/README.md)
 - [Cómo se protegen los resultados por sexo, edad y lugar](docs/desagregacion.md)
+- [Plan del piloto real](docs/piloto.md)
 
 ## Probar la demo
 
