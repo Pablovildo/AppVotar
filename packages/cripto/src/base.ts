@@ -25,12 +25,20 @@ export function escalarAleatorio(): bigint {
   }
 }
 
-export function sumarCifrados(cifrados: readonly Cifrado[]): Cifrado {
+/** Guarda puntos ya leídos: sumar los mismos votos en varias tablas es mucho más rápido. */
+export type Lecturas = Map<string, InstanceType<typeof Point>>
+
+export function sumarCifrados(cifrados: readonly Cifrado[], lecturas: Lecturas = new Map()): Cifrado {
+  const leer = (hex: string) => {
+    let p = lecturas.get(hex)
+    if (!p) lecturas.set(hex, (p = Point.fromHex(hex)))
+    return p
+  }
   let c1 = Point.ZERO
   let c2 = Point.ZERO
   for (const c of cifrados) {
-    c1 = c1.add(Point.fromHex(c.c1))
-    c2 = c2.add(Point.fromHex(c.c2))
+    c1 = c1.add(leer(c.c1))
+    c2 = c2.add(leer(c.c2))
   }
   return { c1: c1.toHex(), c2: c2.toHex() } as Cifrado
 }

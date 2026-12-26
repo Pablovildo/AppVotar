@@ -21,6 +21,7 @@ export const configDemo = (n = 1): ConfigConsulta => ({
   cierra: new Date(Date.now() + 30 * DIA).toISOString(),
   requisitos: { edadMinima: 18, lugares: [] },
   tamanioBloque: 50,
+  desagregacion: { dimensiones: ['sexo', 'edad', 'provincia', 'ciudad'], minimo: 50 },
   custodios: 3,
   nombresCustodios: ['Escribana Ejemplo', 'Universidad Ficticia', 'ONG de Prueba'],
   umbral: 2,

@@ -20,7 +20,7 @@ const formulario = {
   titulo: ' Plan de obras ', descripcion: 'Texto', organizador: 'Junta',
   preguntas: [{ texto: '¿Qué va primero?', opciones: ['Cloacas', 'Asfalto'] }, { texto: '¿Cuándo?', opciones: ['Ya', 'Después'] }],
   ordenAleatorio: true, abre: hora(-1), cierra: hora(24), requisitos: { edadMinima: 16, lugares: [{ provincia: 'Salta', ciudad: '' }] },
-  tamanioBloque: 60, nombresCustodios: ['Uno', 'Dos', 'Tres'], umbral: 2,
+  desagregacion: { dimensiones: ['edad', 'sexo'], minimo: 50 }, tamanioBloque: 60, nombresCustodios: ['Uno', 'Dos', 'Tres'], umbral: 2,
 }
 const publicar = async (cambios: Partial<typeof formulario> = {}) => {
   const { id } = (await ana('POST', 'consultas', { ...formulario, ...cambios })).datos
@@ -58,7 +58,7 @@ it('crea, edita, publica y recibe votos de varias preguntas', async () => {
   expect((await ana('DELETE', `consultas/${id}`)).estado).toBe(200)
 
   const { consulta } = await publicar()
-  expect(consulta.config).toMatchObject({ titulo: 'Plan de obras', tamanioBloque: 60, ordenAleatorio: true })
+  expect(consulta.config).toMatchObject({ titulo: 'Plan de obras', tamanioBloque: 60, desagregacion: { dimensiones: ['sexo', 'edad'], minimo: 50 }, ordenAleatorio: true })
   expect(consulta.config.preguntas[1].opciones).toEqual(['Ya', 'Después', 'Voto en blanco'])
   expect((await votar(consulta, { p1: 'Asfalto', p2: 'Voto en blanco' })).estado).toBe(200)
   expect((await ana('PUT', `consultas/${consulta.config.id}`, formulario)).estado).toBe(409)
@@ -68,6 +68,7 @@ it('crea, edita, publica y recibe votos de varias preguntas', async () => {
 it.each([
   ['bloques de menos de 50', { tamanioBloque: 49 }], ['umbral sin mayoría', { nombresCustodios: ['a', 'b', 'c', 'd'], umbral: 2 }],
   ['menos de 16 años', { requisitos: { edadMinima: 15, lugares: [] } }], ['cierre antes de la apertura', { cierra: hora(-2) }],
+  ['grupos de menos de 50', { desagregacion: { dimensiones: ['sexo'], minimo: 49 } }],
   ['opciones repetidas', { preguntas: [{ texto: 'x', opciones: ['Sí', 'Sí '] }] }],
 ])('rechaza %s', async (_caso, cambio) => {
   expect((await ana('POST', 'consultas', { ...formulario, ...cambio })).estado).toBe(422)

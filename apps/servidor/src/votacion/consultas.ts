@@ -6,6 +6,7 @@ import {
 import { createHash, randomBytes } from 'node:crypto'
 import type { Bd } from '../bd.ts'
 import { Aviso } from '../http.ts'
+import { ESQUEMA_TABLAS } from './tablas.ts'
 
 type Q = Pick<Bd, 'consultar'>
 export type Estado = 'borrador' | 'claves' | 'publicada' | 'cerrada' | 'cancelada'
@@ -61,7 +62,7 @@ CREATE TABLE IF NOT EXISTS partes (
   PRIMARY KEY (consulta_id, bloque, custodio),
   FOREIGN KEY (consulta_id, bloque) REFERENCES bloques
 );`
-export const prepararVotacion = (bd: Bd) => bd.ejecutar(ESQUEMA)
+export const prepararVotacion = (bd: Bd) => bd.ejecutar(ESQUEMA + ESQUEMA_TABLAS)
 
 export const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 

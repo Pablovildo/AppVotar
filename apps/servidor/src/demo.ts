@@ -7,12 +7,13 @@ import { crearApp } from './app.ts'
 import { abrirBd } from './bd.ts'
 import { crearAlta, prepararAdmin } from './admin/servicio.ts'
 import { configDemo, crearConsultaSimulada } from './consulta-demo.ts'
+import { fabricaDeVotantes } from './identidad/votantes-demo.ts'
 import { Simulador } from './identidad/verificador.ts'
 
 if (process.env.NODE_ENV === 'production') throw new Error('La demo no debe usarse en producción')
 
 const raiz = fileURLToPath(new URL('../../../', import.meta.url))
-const datos = process.env.DATOS ?? join(raiz, 'datos/entrega-4')
+const datos = process.env.DATOS ?? join(raiz, 'datos/entrega-5')
 const web = join(raiz, 'apps/web/dist')
 const guardar = (ruta: string, valor: unknown) => writeFileSync(ruta, JSON.stringify(valor), { mode: 0o600, flag: 'wx' })
 mkdirSync(join(datos, 'custodios'), { recursive: true, mode: 0o700 })
@@ -26,6 +27,7 @@ if (!existsSync(archivo))
     firma: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }),
   })
 const secretos = JSON.parse(readFileSync(archivo, 'utf8'))
+const claveSeudonimos = Buffer.from(secretos.seudonimos, 'hex')
 const claveFirma = createPrivateKey(secretos.firma)
 
 const [bdIdentidad, bdVotacion] = await Promise.all([
@@ -65,7 +67,7 @@ const app = await crearApp({
     bd: bdIdentidad,
     verificador: new Simulador(),
     claveDni: Buffer.from(secretos.dni, 'hex'),
-    claveSeudonimos: Buffer.from(secretos.seudonimos, 'hex'),
+    claveSeudonimos,
     claveFirma,
     enviarCodigo: async () => {},
     mostrarCodigo: true,
@@ -79,7 +81,7 @@ const app = await crearApp({
       guardar(archivoInvitaciones(consulta), invitaciones)
     },
   },
-  panel: { bd: bdVotacion, archivoCustodio, archivoInvitaciones, nuevaConsulta, servidor: local },
+  panel: { bd: bdVotacion, archivoCustodio, archivoInvitaciones, nuevaConsulta, servidor: local, crearVotantes: fabricaDeVotantes(bdIdentidad, claveSeudonimos) },
   web,
 })
 for (const s of ['SIGINT', 'SIGTERM'] as const)

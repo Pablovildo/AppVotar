@@ -1,5 +1,6 @@
-import { EN_BLANCO, PISO_EDAD, PISO_VOTOS } from '@appvotar/cripto'
+import { DIMENSIONES, EN_BLANCO, PISO_EDAD, PISO_VOTOS } from '@appvotar/cripto'
 import { useState, type FormEvent } from 'react'
+import { DIMENSION } from '../textos.ts'
 import { Boton, Campo, Error_, Pantalla, useAccion } from '../ui.tsx'
 import { admin, type Detalle, type Formulario as Datos } from './api.ts'
 
@@ -24,12 +25,14 @@ const inicial = (d?: Detalle): Datos => {
     return {
       titulo: '', descripcion: '', organizador: '', preguntas: [{ texto: '', opciones: ['', ''] }], ordenAleatorio: false,
       abre: abre.toISOString(), cierra: new Date(abre.getTime() + 14 * DIA).toISOString(),
-      requisitos: { edadMinima: 18, lugares: [] }, tamanioBloque: PISO_VOTOS, nombresCustodios: ['', '', ''], umbral: 2,
+      requisitos: { edadMinima: 18, lugares: [] }, tamanioBloque: PISO_VOTOS,
+      desagregacion: { dimensiones: [], minimo: PISO_VOTOS }, nombresCustodios: ['', '', ''], umbral: 2,
     }
   }
-  const { titulo, descripcion, organizador, preguntas, ordenAleatorio, abre, cierra, requisitos, tamanioBloque, nombresCustodios, umbral } = d.config
+  const { titulo, descripcion, organizador, preguntas, ordenAleatorio, abre, cierra, requisitos, tamanioBloque, desagregacion, nombresCustodios, umbral } = d.config
   return {
-    titulo, descripcion, organizador, ordenAleatorio, abre, cierra, requisitos, tamanioBloque, umbral, nombresCustodios: [...nombresCustodios],
+    titulo, descripcion, organizador, ordenAleatorio, abre, cierra, requisitos, tamanioBloque, umbral,
+    desagregacion: { ...desagregacion, dimensiones: [...desagregacion.dimensiones] }, nombresCustodios: [...nombresCustodios],
     preguntas: preguntas.map((p) => ({ texto: p.texto, opciones: p.opciones.filter((o) => o !== EN_BLANCO) })),
   }
 }
@@ -119,6 +122,20 @@ export function Formulario({ detalle, volver, listo }: { detalle?: Detalle | und
         <Campo nombre="bloque" etiqueta="Votos por bloque" type="number" min={PISO_VOTOS} max={1_000_000} value={f.tamanioBloque || ''}
           ayuda={`Los resultados se publican de a esta cantidad. Mínimo ${PISO_VOTOS}. Más grande protege más, pero tarda más en mostrar resultados.`}
           onChange={(e) => poner({ tamanioBloque: Number(e.target.value) })} />
+        <fieldset className="grupo">
+          <legend>Tablas después del cierre</legend>
+          <p className="ayuda">Opcional. Muestran cómo votó cada grupo, sin cruzar datos. Se avisa antes de votar.</p>
+          {DIMENSIONES.map((d) => (
+            <label key={d} className="casilla">
+              <input type="checkbox" checked={f.desagregacion.dimensiones.includes(d)} onChange={(e) => poner({ desagregacion: { ...f.desagregacion,
+                dimensiones: DIMENSIONES.filter((x) => (x === d ? e.target.checked : f.desagregacion.dimensiones.includes(x))) } })} />
+              <span>Por {DIMENSION[d].toLowerCase()}</span>
+            </label>
+          ))}
+          {f.desagregacion.dimensiones.length > 0 && <Campo nombre="minimo" etiqueta="Personas por grupo, como mínimo" type="number" min={PISO_VOTOS} max={1_000_000}
+            ayuda="Los grupos más chicos se unen a otros. Si el tema es sensible, conviene un número más alto."
+            value={f.desagregacion.minimo || ''} onChange={(e) => poner({ desagregacion: { ...f.desagregacion, minimo: Number(e.target.value) } })} />}
+        </fieldset>
         <p><strong>Custodios.</strong> Guardan la clave repartida: solo juntos pueden abrir los totales. Elegí personas u organizaciones independientes entre sí y de quien organiza.</p>
         {f.nombresCustodios.map((n, i) => (
           <div key={i} className="fila">

@@ -79,7 +79,7 @@ Antes de votar ve en lenguaje simple qué datos se usan y si los resultados se v
 - **RF-16** Mostrar cantidad y porcentaje por opción, votos en blanco y participación total.
 - **RF-17** Habilitar la desagregación solo después del cierre, en tablas separadas y sin cruces. La edad va en rangos.
 - **RF-18** Agrupar en "Otros" los grupos por debajo del mínimo. Si "Otros" no llega al mínimo, sumar o esconder otro grupo para que no se deduzca por resta, incluso entre ciudad y provincia.
-- **RF-19** No publicar el detalle de un grupo donde todos votaron igual, porque revelaría el voto de cada integrante. **[Supuesto]**
+- **RF-19** Si en un grupo todos votaron igual, ocultar la tabla completa de esa pregunta: revelaría el voto de cada integrante, y esconder solo ese grupo se deduce del total.
 - **RF-20** En consultas con varias preguntas, contar cada una por separado. Nunca mostrar combinaciones de respuestas.
 - **RF-21** Aplicar las mismas reglas a lo que ve el administrador y a lo que ve el público. **[Supuesto]**
 
@@ -111,7 +111,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 - **La composición de un bloque se fija una sola vez.** Si se recalculara, un voto demorado podría entrar en un bloque ya abierto y la diferencia lo revelaría.
 - **Los custodios comparan un código antes de intercambiar partes de clave.** El servidor hace de cartero y podría cambiar las claves en el camino. Si lo hace, los códigos no coinciden. Tienen que compararlo por teléfono o en persona.
 - **El sistema no puede saber si los custodios son independientes.** Un administrador podría usar él mismo todas las invitaciones. Por eso los nombres son públicos, y cada custodio debe confirmar en público la huella de la consulta.
-- **La desagregación necesita un diseño propio.** Sus grupos se superponen con los bloques ya publicados, así que choca con la regla anterior. Hay que fijar los grupos de cada voto al emitirlo, publicar un compromiso con ellos y que el custodio revise el plan completo de tablas antes de abrir ninguna.
+- **Las tablas por grupo son la única excepción a la regla de no superponer.** Se superponen con los bloques, así que cada custodio revisa el conjunto completo y acepta uno solo. Ver [el diseño](desagregacion.md).
 
 ### Límites que hay que comunicar
 
@@ -165,8 +165,8 @@ A revisar con un abogado:
 1. **Prueba técnica (hecha, ver `packages/cripto`):** cifrar, sumar y abrir un bloque con 2 de 3 custodios.
 2. **Votar (hecha, ver `apps/`):** identidad simulada, cuenta, una pregunta, voto único y comprobante.
 3. **Resultados (hecha, ver `apps/custodio`):** bloques, cierre y bloque final.
-4. **Administración (hecha, ver `apps/servidor/src/admin`):** alta de consultas, varias preguntas, requisitos, custodios que generan su propia clave y registro de acciones. El mínimo por grupo y las dimensiones se configuran en la entrega 5.
-5. **Desagregación:** tablas por dimensión con protección de grupos chicos ([diseño propuesto](desagregacion.md)).
+4. **Administración (hecha, ver `apps/servidor/src/admin`):** alta de consultas, varias preguntas, requisitos, custodios que generan su propia clave y registro de acciones.
+5. **Desagregación (hecha, ver [el diseño](desagregacion.md)):** tablas por dimensión con protección de grupos chicos.
 6. **Piloto real:** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.
 
 Las entregas 1 a 5 forman la demo. Usa solo datos ficticios y muestra un aviso permanente de que es una simulación.

@@ -1,4 +1,4 @@
-import type { ConfigConsulta, Requisitos } from '@appvotar/cripto'
+import type { ConfigConsulta, Dimension, Requisitos } from '@appvotar/cripto'
 import { startAuthentication, startRegistration, WebAuthnError } from '@simplewebauthn/browser'
 import { pedir } from '../api.ts'
 
@@ -8,6 +8,7 @@ export type Formulario = {
   titulo: string; descripcion: string; organizador: string
   preguntas: { texto: string; opciones: string[] }[]
   ordenAleatorio: boolean; abre: string; cierra: string; requisitos: Requisitos
+  desagregacion: { dimensiones: Dimension[]; minimo: number }
   tamanioBloque: number; nombresCustodios: string[]; umbral: number
 }
 export type Detalle = {

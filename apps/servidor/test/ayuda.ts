@@ -6,6 +6,7 @@ import type { ConfigConsulta } from '@appvotar/cripto'
 import { crearApp } from '../src/app.ts'
 import { abrirBd } from '../src/bd.ts'
 import { configDemo, crearConsultaSimulada, pedirInterno } from '../src/consulta-demo.ts'
+import { fabricaDeVotantes } from '../src/identidad/votantes-demo.ts'
 import { Simulador } from '../src/identidad/verificador.ts'
 import { sha } from '../src/votacion/consultas.ts'
 
@@ -27,16 +28,18 @@ export async function preparar(maximoPorMinuto = 10_000, cambios: Partial<Config
   const [bdI, bdV] = await Promise.all([nuevaBd('identidad'), nuevaBd('votacion')])
   const archivoCustodio = (id: string, n: number) => join(carpeta, `${id}-${n}.json`)
   const firma = generateKeyPairSync('ed25519')
+  const claveSeudonimos = randomBytes(32)
+  const crearVotantes = fabricaDeVotantes(bdI, claveSeudonimos)
   const app = await crearApp({
     identidad: {
-      bd: bdI, verificador: new Simulador(), claveDni: randomBytes(32), claveSeudonimos: randomBytes(32),
+      bd: bdI, verificador: new Simulador(), claveDni: randomBytes(32), claveSeudonimos,
       claveFirma: firma.privateKey, enviarCodigo: async () => {}, mostrarCodigo: true, cookieSegura: true, maximoPorMinuto,
     },
     votacion: { bd: bdV, clavePermisos: firma.publicKey, maximoPorMinuto: 10_000 },
     admin: { bd: bdV, origen: 'http://localhost:8080', cookieSegura: true, maximoPorMinuto: 10_000 },
-    panel: { bd: bdV, archivoCustodio, archivoInvitaciones: () => '', nuevaConsulta: async () => {} },
+    panel: { bd: bdV, archivoCustodio, archivoInvitaciones: () => '', nuevaConsulta: async () => {}, crearVotantes },
   })
-  const consulta = await crearConsultaSimulada(bdV, app, { ...configDemo(), ...cambios }, archivoCustodio)
+  const consulta = await crearConsultaSimulada(bdV, app, { ...configDemo(), desagregacion: { dimensiones: [], minimo: 50 }, ...cambios }, archivoCustodio)
   const fichas = [1, 2, 3].map((n) => JSON.parse(readFileSync(archivoCustodio(consulta.config.id, n), 'utf8')).ficha as string)
 
   const post = async (url: string, payload: object = {}, sesion?: string) => {
@@ -65,5 +68,5 @@ export async function preparar(maximoPorMinuto = 10_000, cambios: Partial<Config
     rmSync(carpeta, { recursive: true, force: true })
     await Promise.all([bdI.cerrar(), bdV.cerrar()])
   }
-  return { app, carpeta, pedir: pedirInterno(app), comoAdmin, archivoCustodio, fichas, bdI, bdV, consulta, firma, post, get, alta, permiso, cerrar }
+  return { app, carpeta, crearVotantes, claveSeudonimos, pedir: pedirInterno(app), comoAdmin, archivoCustodio, fichas, bdI, bdV, consulta, firma, post, get, alta, permiso, cerrar }
 }

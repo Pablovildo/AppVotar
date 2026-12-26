@@ -1,6 +1,7 @@
 import { huella } from './base.ts'
 import type { AporteClave } from './claves.ts'
 import { claveConjunta } from './claves.ts'
+import { DIMENSIONES, type Dimension } from './plan.ts'
 
 export const EN_BLANCO = 'Voto en blanco'
 
@@ -25,6 +26,8 @@ export type ConfigConsulta = {
   readonly cierra: string
   readonly requisitos: Requisitos
   readonly tamanioBloque: number
+  /** Tablas por grupo que se publican después del cierre. Vacía, ninguna. */
+  readonly desagregacion: { readonly dimensiones: readonly Dimension[]; readonly minimo: number }
   readonly custodios: number
   readonly nombresCustodios: readonly string[]
   readonly umbral: number
@@ -57,6 +60,10 @@ export function validarConfig(c: ConfigConsulta): void {
   validarUmbral(c.custodios, c.umbral)
   if (!enteroPositivo(c.tamanioBloque) || c.tamanioBloque < PISO_VOTOS)
     throw new Error(`El bloque no puede tener menos de ${PISO_VOTOS} votos`)
+  const { dimensiones, minimo } = c.desagregacion
+  if (!enteroPositivo(minimo) || minimo < PISO_VOTOS) throw new Error(`Los grupos no pueden tener menos de ${PISO_VOTOS} votos`)
+  if (new Set(dimensiones).size !== dimensiones.length || dimensiones.some((d) => !DIMENSIONES.includes(d)))
+    throw new Error('Hay una tabla desconocida o repetida')
   if (!esFecha(c.abre) || !esFecha(c.cierra) || c.abre >= c.cierra) throw new Error('El cierre debe ser posterior a la apertura')
   const { edadMinima, lugares } = c.requisitos
   if (!enteroPositivo(edadMinima) || edadMinima < PISO_EDAD || edadMinima > 100)

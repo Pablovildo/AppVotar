@@ -1,10 +1,11 @@
 import { combineDecryptionShares, createDecryptionShare, type DecryptionShare } from 'threshold-elgamal/threshold'
 import { createDLEQProof, verifyDLEQProof } from 'threshold-elgamal/proofs'
 import {
-  aPrueba, contexto, dePrueba, GRUPO, huella, sumarCifrados, type Cifrado, type Prueba,
+  aPrueba, contexto, dePrueba, GRUPO, huella, sumarCifrados, type Cifrado, type Lecturas, type Prueba,
 } from './base.ts'
 import { claveDeVerificacion, combinarPartes, type ParteSecreta } from './claves.ts'
 import { verificarConsulta, type Consulta } from './consulta.ts'
+import { revisarPlan, type Tabla } from './plan.ts'
 import { verificarVoto, type Voto } from './voto.ts'
 
 export type ParteApertura = {
@@ -39,12 +40,36 @@ async function verificarYSumar(consulta: Consulta, votos: readonly Voto[]): Prom
 /** Suma votos que ya fueron verificados. Quien no los verificó debe usar `combinarApertura`. */
 export function sumarVotos(consulta: Consulta, votos: readonly Voto[]): Conjunto {
   if (votos.length < consulta.config.tamanioBloque) throw new Error('No se alcanza el mínimo de votos')
+  return sumar(consulta, votos)
+}
+
+function sumar(consulta: Consulta, votos: readonly Voto[], lecturas?: Lecturas): Conjunto {
   if (new Set(votos.map((v) => v.id)).size !== votos.length) throw new Error('Hay votos repetidos')
   const sumas = consulta.config.preguntas.flatMap((p, n) =>
-    p.opciones.map((_, i) => sumarCifrados(votos.map((v) => v.respuestas[n]!.opciones[i]!.cifrado))),
+    p.opciones.map((_, i) => sumarCifrados(votos.map((v) => v.respuestas[n]!.opciones[i]!.cifrado), lecturas)),
   )
   return { id: idApertura(votos), cantidad: votos.length, sumas }
 }
+
+/** Una suma por cada grupo de cada tabla, en orden. No revisa si el plan es seguro. */
+export async function sumarTablas(consulta: Consulta, votos: readonly Voto[], tablas: readonly Tabla[]): Promise<Conjunto[]> {
+  const porId = new Map(votos.map((v) => [v.id, v]))
+  const lecturas: Lecturas = new Map()
+  const r: Conjunto[] = []
+  for (const g of tablas.flatMap((t) => t.grupos)) {
+    if (g.votos.length < consulta.config.desagregacion.minimo) throw new Error('No se alcanza el mínimo de votos')
+    r.push(sumar(consulta, g.votos.map((id) => {
+      const v = porId.get(id)
+      if (!v) throw new Error('Una tabla menciona un voto que no existe')
+      return v
+    }), lecturas))
+    await new Promise((sigue) => setTimeout(sigue))
+  }
+  return r
+}
+
+/** Clave con la que la memoria del custodio recuerda el único plan de tablas que aceptó. */
+const PLAN = '*plan*'
 
 const idApertura = (votos: readonly Voto[]) => huella(votos.map(huella).sort())
 
@@ -98,6 +123,45 @@ export class Custodio {
       throw error
     }
 
+    return this.#parte(conjunto)
+  }
+
+  /**
+   * Abre todas las tablas por grupo, de una sola vez. `bloques` son todos los votos de la consulta.
+   * Acepta un único plan para siempre: otro distinto, aunque sea seguro solo, podría restarse con este.
+   */
+  async abrirTablas(pedido: { bloques: readonly (readonly Voto[])[]; tablas: readonly Tabla[] }, segundos?: number): Promise<ParteApertura[]> {
+    const { bloques, tablas } = structuredClone(pedido)
+    const ids = bloques.map(idApertura)
+    const plan = huella({ bloques: [...ids].sort(), tablas })
+    if ((this.#abiertos.get(PLAN) ?? plan) !== plan) throw new Error('Ya se aceptó otro plan de tablas')
+    // Los bloques que este custodio abrió tienen que estar, y ser exactamente los mismos.
+    const lugar = new Map(bloques.flatMap((b, i) => b.map((v) => [v.id, ids[i]!] as const)))
+    for (const [voto, apertura] of this.#abiertos)
+      if (voto !== PLAN && lugar.get(voto) !== apertura) throw new Error('El plan no coincide con los bloques que ya se abrieron')
+
+    // Se reserva antes de cualquier espera. Desde ahora solo se pueden abrir estos mismos bloques.
+    const nuevos = bloques.map((b, i) => ({ id: ids[i]!, votos: b.filter((v) => !this.#abiertos.has(v.id)) })).filter((b) => b.votos.length)
+    const planNuevo = !this.#abiertos.has(PLAN)
+    for (const b of nuevos) for (const v of b.votos) this.#abiertos.set(v.id, b.id)
+    this.#abiertos.set(PLAN, plan)
+    let conjuntos: Conjunto[]
+    try {
+      await revisarPlan(this.#consulta.config, bloques.map((b) => b.map((v) => v.id)), tablas, segundos)
+      for (const b of nuevos) await verificarYSumar(this.#consulta, b.votos)
+      conjuntos = await sumarTablas(this.#consulta, bloques.flat(), tablas)
+      for (const b of nuevos) await this.#memoria.anotar(b.votos.map((v) => v.id), b.id)
+      if (planNuevo) await this.#memoria.anotar([PLAN], plan)
+    } catch (error) {
+      for (const b of nuevos) for (const v of b.votos) this.#abiertos.delete(v.id)
+      if (planNuevo) this.#abiertos.delete(PLAN)
+      throw error
+    }
+    return Promise.all(conjuntos.map((c) => this.#parte(c)))
+  }
+
+  async #parte(conjunto: Conjunto): Promise<ParteApertura> {
+    const { id } = conjunto
     const publicKey = claveDeVerificacion(this.#consulta.aportes, this.numero)
     const valores = await Promise.all(
       conjunto.sumas.map(async (ciphertext, i) => {

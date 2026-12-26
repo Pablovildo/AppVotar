@@ -59,6 +59,16 @@ try {
         console.log('Verificando los votos…')
         console.log((await h.abrir(b)) ? 'Listo. El total ya es público.' : 'Listo. Faltan otros custodios.')
       }
+      const plan = await h.tablas()
+      if (plan) {
+        console.log('\nLa consulta cerró. Estas son las tablas por grupo:')
+        for (const t of plan.tablas) console.log(`  ${t.dimension}: ${t.grupos.map((g) => `${g.nombre} (${g.votos.length})`).join(', ')}`)
+        console.log('Vas a poder abrir este conjunto de tablas y ningún otro.')
+        if (await confirma('¿Abrirlas?')) {
+          console.log('Verificando los votos y buscando si alguna combinación aísla a alguien…')
+          console.log((await h.abrirTablas(plan)) ? 'Listo. Las tablas ya son públicas.' : 'Listo. Faltan otros custodios.')
+        }
+      }
     }
   } finally {
     h.cerrar()

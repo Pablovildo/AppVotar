@@ -41,6 +41,7 @@ describe('las claves', () => {
     ['fecha ambigua', { abre: '01/02/2030' }],
     ['edad menor a 16', { requisitos: { edadMinima: 15, lugares: [] } }],
     ['custodios repetidos', { nombresCustodios: ['Ana', 'ana ', 'Caro'] }],
+    ['grupos de menos de 50', { desagregacion: { dimensiones: [], minimo: 49 } }],
     ['custodio sin nombre', { nombresCustodios: ['Ana', 'Beto'] }],
   ])('rechaza %s', (_caso, cambio) => {
     expect(() => validarConfig({ ...config, ...cambio })).toThrow()

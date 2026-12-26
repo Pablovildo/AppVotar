@@ -1,6 +1,7 @@
 import { cifrarVoto, EN_BLANCO, verificarConsulta, type Consulta, type Voto } from '@appvotar/cripto'
 import { useRef, useState } from 'react'
 import { api, ErrorApi, SinConexion } from './api.ts'
+import { usoDeDatos } from './textos.ts'
 import { alEnviar, Boton, Error_, Pantalla, useAccion } from './ui.tsx'
 
 type Props = { consulta: Consulta; listo: (comprobante: string, yaHabiaVotado: boolean) => void; salir: () => void; sinSesion: () => void }
@@ -76,6 +77,7 @@ export function Votar({ consulta, listo, salir, sinSesion }: Props) {
         {preguntas.map((p) => <div key={p.id}><dt>{p.texto}</dt><dd>{elecciones[p.id]}</dd></div>)}
       </dl>
       <p><strong>Una vez que votes, no vas a poder cambiarlo.</strong> Tu voto se cifra en este dispositivo antes de salir.</p>
+      {consulta.config.desagregacion.dimensiones.length > 0 && <p>{usoDeDatos(consulta.config.desagregacion)} Nunca se publica qué votaste vos.</p>}
       <Error_>{error}</Error_>
       <Boton ocupado={ocupado} espera="Cifrando y enviando…" onClick={enviar}>{duda ? 'Reintentar' : 'Votar'}</Boton>
     </Pantalla>

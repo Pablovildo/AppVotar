@@ -2,18 +2,19 @@ import helmet from '@fastify/helmet'
 import estaticos from '@fastify/static'
 import { servicioAdmin, type OpcionesAdmin } from './admin/servicio.ts'
 import { Aviso, crearFastify } from './http.ts'
-import { servicioIdentidad, type OpcionesIdentidad } from './identidad/servicio.ts'
+import { gruposDe, servicioIdentidad, type OpcionesIdentidad } from './identidad/servicio.ts'
 import { panelDemo, type OpcionesPanel } from './panel-demo.ts'
 import { buscarConsulta } from './votacion/consultas.ts'
+import type { PedirGrupos } from './votacion/tablas.ts'
 import { servicioVotacion, type OpcionesVotacion } from './votacion/servicio.ts'
 
 /** Une web y servicios bajo una dirección. Identidad y votación no comparten nada y pueden desplegarse aparte. */
 export async function crearApp(o: {
   identidad: Omit<OpcionesIdentidad, 'leerRequisitos'>
-  votacion: OpcionesVotacion
+  votacion: Omit<OpcionesVotacion, 'pedirGrupos'>
   admin: OpcionesAdmin
   web?: string
-  panel?: OpcionesPanel
+  panel?: Omit<OpcionesPanel, 'pedirGrupos'>
 }) {
   const app = crearFastify()
   await app.register(helmet, {
@@ -36,10 +37,12 @@ export async function crearApp(o: {
         throw e
       }),
   }
+  // Con los servicios desplegados aparte, es un pedido firmado de votación a identidad.
+  const pedirGrupos: PedirGrupos = (consulta, seudonimos) => gruposDe(o.identidad, consulta, seudonimos)
   await app.register(async (s) => servicioIdentidad(s, identidad), { prefix: '/api/identidad' })
-  await app.register(async (s) => servicioVotacion(s, o.votacion), { prefix: '/api/votacion' })
+  await app.register(async (s) => servicioVotacion(s, { ...o.votacion, pedirGrupos }), { prefix: '/api/votacion' })
   await app.register(async (s) => servicioAdmin(s, o.admin), { prefix: '/api/admin' })
-  if (o.panel) await app.register(async (s) => panelDemo(s, o.panel!), { prefix: '/api/demo' })
+  if (o.panel) await app.register(async (s) => panelDemo(s, { ...o.panel!, pedirGrupos }), { prefix: '/api/demo' })
   if (o.web) await app.register(estaticos, { root: o.web })
   return app
 }

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api, type Resultados as Datos } from './api.ts'
+import { PorGrupo } from './PorGrupo.tsx'
 import { Error_, Pantalla, useAccion } from './ui.tsx'
 
-const numero = new Intl.NumberFormat('es-AR')
-const porcentaje = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 })
-const cuantos = (n: number) => `${numero.format(n)} ${n === 1 ? 'voto' : 'votos'}`
+export const numero = new Intl.NumberFormat('es-AR')
+export const porcentaje = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 })
+export const cuantos = (n: number) => `${numero.format(n)} ${n === 1 ? 'voto' : 'votos'}`
 
 export function Resultados({ id, volver }: { id: string; volver: () => void }) {
   const [r, setR] = useState<Datos>()
@@ -33,8 +34,9 @@ export function Resultados({ id, volver }: { id: string; volver: () => void }) {
             </ul>
           </section>
         ))}
-        {(r.fase !== 'cerrada' || r.enEspera > 0) && r.fase !== 'cancelada' &&
+        {(r.fase !== 'cerrada' || r.enEspera > 0 || (r.contados > 0 && r.grupos && !r.grupos.tablas)) && r.fase !== 'cancelada' &&
           <button type="button" className="secundario" aria-disabled={ocupado} onClick={cargar}>{ocupado ? 'Actualizando…' : 'Actualizar'}</button>}
+        {r.fase === 'cerrada' && r.contados > 0 && r.grupos && <PorGrupo g={r.grupos} />}
         <h2>Cómo se cuentan</h2>
         <p>Los votos se suman cifrados, de a {numero.format(r.tamanioBloque)} o más. {r.umbral} custodios tienen que ponerse de acuerdo para abrir cada total. Ningún voto se abre por separado.</p>
         <p>Custodios: {r.custodios.join(', ')}.</p>

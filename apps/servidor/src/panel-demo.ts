@@ -3,13 +3,13 @@
 import { cifrarVoto, type Consulta } from '@appvotar/cripto'
 import { abrirHerramienta } from '@appvotar/custodio'
 import type { FastifyInstance } from 'fastify'
-import { randomBytes } from 'node:crypto'
 import type { Bd } from './bd.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { inscribirSimulado, pedirInterno, simularCustodios } from './consulta-demo.ts'
 import { Aviso, configurar, objeto } from './http.ts'
 import { buscarConsulta, FASE, type Invitacion } from './votacion/consultas.ts'
 import { cerrarConsulta } from './votacion/escrutinio.ts'
+import { avanzarCierres, type PedirGrupos } from './votacion/tablas.ts'
 import { guardarVoto } from './votacion/servicio.ts'
 
 export type OpcionesPanel = {
@@ -18,6 +18,9 @@ export type OpcionesPanel = {
   /** Copia de las invitaciones que dejó el administrador, para poder hacer de custodio. */
   archivoInvitaciones(consulta: string): string
   nuevaConsulta(): Promise<void>
+  /** Crea personas inventadas que cumplen los requisitos y devuelve con qué seudónimo votan y qué edad tienen. */
+  crearVotantes(consulta: Consulta, cantidad: number): Promise<{ seudonimo: string; edad: number }[]>
+  pedirGrupos: PedirGrupos
   servidor?: string
 }
 
@@ -57,6 +60,8 @@ export async function panelDemo(app: FastifyInstance, o: OpcionesPanel): Promise
     const custodios = await bd.consultar(
       `SELECT k.numero, k.nombre, k.confirmo, (SELECT count(*)::int FROM bloques b WHERE b.consulta_id = $1 AND b.resultado IS NULL AND NOT EXISTS
          (SELECT 1 FROM partes p WHERE p.consulta_id = b.consulta_id AND p.bloque = b.numero AND p.custodio = k.numero)) AS pendientes
+         , EXISTS (SELECT 1 FROM planes l WHERE l.consulta_id = $1 AND l.resultado IS NULL AND NOT EXISTS
+         (SELECT 1 FROM partes_plan x WHERE x.consulta_id = $1 AND x.custodio = k.numero)) AS tablas
        FROM custodios k WHERE k.consulta_id = $1 ORDER BY k.numero`, [id])
     return {
       id, titulo, estado: c.estado, fase: c.fase, umbral, tamanioBloque, votos, sueltos,
@@ -82,13 +87,12 @@ export async function panelDemo(app: FastifyInstance, o: OpcionesPanel): Promise
     ({ params, body }) => deAUno(async () => {
       const { consulta, fase } = await buscarConsulta(bd, params.id)
       if (fase !== 'abierta') throw new Aviso(409, 'La consulta no está abierta.')
-      for (let i = 0; i < body.cantidad; i++) {
+      for (const { seudonimo, edad } of await o.crearVotantes(consulta, body.cantidad)) {
         const elecciones = Object.fromEntries(consulta.config.preguntas.map((p) => {
-          // La primera opción sale más seguido, para que el resultado no quede parejo.
-          const n = Math.floor(Math.random() ** 1.6 * p.opciones.length)
+          // Los más jóvenes prefieren las primeras opciones, para que las tablas muestren algo.
+          const n = Math.floor(Math.random() ** (edad < 45 ? 2 : 1) * p.opciones.length)
           return [p.id, p.opciones[n]!]
         }))
-        const seudonimo = randomBytes(32).toString('hex')
         await guardarVoto(bd, consulta, seudonimo, await cifrarVoto(consulta, seudonimo, elecciones))
         await new Promise((sigue) => setImmediate(sigue))
       }
@@ -102,14 +106,17 @@ export async function panelDemo(app: FastifyInstance, o: OpcionesPanel): Promise
     if (!existsSync(o.archivoCustodio(consulta.config.id, n))) throw new Aviso(409, 'Este custodio usa su propia herramienta, no el panel.')
     return conCustodio(consulta, n, async (h) => {
       const [bloque] = await h.pendientes()
-      if (!bloque) throw new Aviso(409, 'Este custodio no tiene bloques para abrir.')
-      return { bloque: bloque.numero, publicado: await h.abrir(bloque) }
+      if (bloque) return { bloque: bloque.numero, publicado: await h.abrir(bloque) }
+      const plan = await h.tablas()
+      if (!plan) throw new Aviso(409, 'Este custodio no tiene nada para abrir.')
+      return { bloque: null, publicado: await h.abrirTablas(plan) }
     })
   }))
 
   // Atajo de la demo: una consulta real solo cierra en su fecha.
   app.post<ConId>('/:id/cierre', ({ params }) => deAUno(async () => {
     await cerrarConsulta(bd, (await buscarConsulta(bd, params.id)).consulta)
+    await avanzarCierres(bd, o.pedirGrupos)
     return {}
   }))
 

@@ -43,7 +43,6 @@ Verificar un millón de votos lleva unas 13 horas de CPU, y 30 millones unos 16 
 
 ## Qué falta
 
-- Envío cifrado y firmado de las partes de clave entre custodios.
 - Comprobar que cada voto pertenece a una persona real, contra un registro público de votos.
 - Desagregación por grupos.
 - Revisar fugas por tiempo de cómputo: los números grandes de JavaScript no operan en tiempo constante.

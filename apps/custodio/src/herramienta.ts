@@ -1,7 +1,7 @@
 // Corre en el equipo del custodio. Desconfía del servidor: usa su propia copia de la consulta.
 import {
   combinarPartes, congelarConsulta, Custodio, generarAporte, huella, validarConfig,
-  type AporteClave, type ConfigConsulta, type Consulta, type Memoria, type Voto,
+  type AporteClave, type ConfigConsulta, type Consulta, type Memoria, type Tabla, type Voto,
 } from '@appvotar/cripto'
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -31,6 +31,8 @@ type EstadoCeremonia = {
 }
 
 export type BloquePendiente = { numero: number; cantidad: number }
+/** Tablas por grupo, después del cierre. `bloques` son los números de todos los bloques. */
+export type PlanPendiente = { bloques: number[]; tablas: Tabla[] }
 /** Hace un pedido al servicio de votación, con la credencial indicada. */
 export type Pedir = (ruta: string, ficha: string, cuerpo?: object) => Promise<any>
 export type PasoCeremonia =
@@ -218,6 +220,16 @@ export async function abrirHerramienta(archivo: string, pedirPropio?: Pedir) {
         if (votos.length !== bloque.cantidad) throw new Error('El servidor entregó una cantidad de votos distinta a la anunciada')
         const r = await pedir(`custodio/bloques/${bloque.numero}`, d.ficha, await c.abrir(votos))
         return r.abierto
+      },
+      async tablas(): Promise<PlanPendiente | null> {
+        return (await pedir('custodio/tablas', d.ficha)).plan
+      },
+      /** Baja todos los votos, revisa que las tablas no aíslen a nadie y entrega las partes. Acepta un solo plan. */
+      async abrirTablas(plan: PlanPendiente): Promise<boolean> {
+        const c = await conClave()
+        const bloques: Voto[][] = []
+        for (const n of plan.bloques) bloques.push((await pedir(`custodio/bloques/${n}`, d.ficha)).votos)
+        return (await pedir('custodio/tablas', d.ficha, { partes: await c.abrirTablas({ bloques, tablas: plan.tablas }) })).publicado
       },
       cerrar,
     }

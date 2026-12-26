@@ -1,5 +1,5 @@
 import cookie from '@fastify/cookie'
-import { EN_BLANCO, huella, type ConfigConsulta, type Requisitos } from '@appvotar/cripto'
+import { DIMENSIONES, EN_BLANCO, huella, type ConfigConsulta, type Dimension, type Requisitos } from '@appvotar/cripto'
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
   type AuthenticationResponseJSON, type RegistrationResponseJSON,
@@ -55,6 +55,7 @@ const FORMULARIO = objeto({
     lugares: lista(objeto({ provincia: LINEA, ciudad: { type: 'string', maxLength: 200 } }), 0, 100),
   }),
   tamanioBloque: { type: 'integer', maximum: 1_000_000 },
+  desagregacion: objeto({ dimensiones: lista({ enum: DIMENSIONES }, 0, 4), minimo: { type: 'integer', maximum: 1_000_000 } }),
   nombresCustodios: lista(LINEA, 3, 9),
   umbral: { type: 'integer' },
 })
@@ -62,6 +63,7 @@ type Formulario = {
   titulo: string; descripcion: string; organizador: string
   preguntas: { texto: string; opciones: string[] }[]
   ordenAleatorio: boolean; abre: string; cierra: string; requisitos: Requisitos
+  desagregacion: { dimensiones: Dimension[]; minimo: number }
   tamanioBloque: number; nombresCustodios: string[]; umbral: number
 }
 
@@ -81,6 +83,7 @@ const armarConfig = (id: string, f: Formulario): ConfigConsulta => ({
     lugares: f.requisitos.lugares.map((l) => ({ provincia: l.provincia.trim(), ciudad: l.ciudad.trim() })),
   },
   tamanioBloque: f.tamanioBloque,
+  desagregacion: { dimensiones: DIMENSIONES.filter((d) => f.desagregacion.dimensiones.includes(d)), minimo: f.desagregacion.minimo },
   custodios: f.nombresCustodios.length,
   nombresCustodios: f.nombresCustodios.map((n) => n.trim()),
   umbral: f.umbral,

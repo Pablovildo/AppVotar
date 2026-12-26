@@ -3,10 +3,11 @@ import { hash, verify } from '@node-rs/argon2'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { KeyObject } from 'node:crypto'
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import type { Requisitos } from '@appvotar/cripto'
+import { huella, type Consulta, type Requisitos, type Tabla } from '@appvotar/cripto'
 import { esRepetido, type Bd } from '../bd.ts'
 import { Aviso, configurar, objeto, texto } from '../http.ts'
 import { firmarPermiso } from '../permisos.ts'
+import { armarTablas, plano, type Votante } from './grupos.ts'
 import type { Persona, VerificadorIdentidad } from './verificador.ts'
 
 export type OpcionesIdentidad = {
@@ -47,11 +48,14 @@ CREATE TABLE IF NOT EXISTS tramites (
   envios int NOT NULL DEFAULT 0,
   intentos int NOT NULL DEFAULT 0,
   vence timestamptz NOT NULL
-);`
+);
+CREATE TABLE IF NOT EXISTS tablas_entregadas (consulta_id text PRIMARY KEY, lista text NOT NULL);`
 
 const COOKIE = 'sesion'
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const hmac = (clave: Buffer, s: string) => createHmac('sha256', clave).update(s).digest('hex')
+/** Sale del DNI y no de la cuenta: rehacer la cuenta no da un segundo voto. */
+export const seudonimoDe = (clave: Buffer, dniHmac: string, consulta: string) => hmac(clave, JSON.stringify([dniHmac, consulta]))
 const nuevaFicha = () => randomBytes(32).toString('base64url')
 const normalizar = (email: string) => email.trim().toLowerCase()
 const EMAIL = texto(254, { pattern: '^\\s*[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\s*$' })
@@ -64,14 +68,33 @@ const edad = (nacimiento: string, hoy = new Date()) => {
   return hoy.getUTCFullYear() - a - (cumplio ? 0 : 1)
 }
 
-const plano = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
-
 export function motivoDeRechazo(r: Requisitos, p: Pick<Persona, 'nacimiento' | 'ciudad' | 'provincia'>): string | null {
   if (edad(p.nacimiento) < r.edadMinima) return `Esta consulta es para personas de ${r.edadMinima} años o más.`
   const vive = r.lugares.some((l) => plano(l.provincia) === plano(p.provincia) && (!l.ciudad || plano(l.ciudad) === plano(p.ciudad)))
   if (r.lugares.length && !vive)
     return `Esta consulta es para quienes tienen domicilio en ${r.lugares.map((l) => (l.ciudad ? `${l.ciudad} (${l.provincia})` : l.provincia)).join(', ')}.`
   return null
+}
+
+/**
+ * Reparte a quienes votaron en grupos ya unidos: el dato exacto no sale de acá.
+ * Responde una sola lista de votantes por consulta, para que nadie averigüe datos preguntando de a poco.
+ */
+export async function gruposDe(o: Pick<OpcionesIdentidad, 'bd' | 'claveSeudonimos'>, consulta: Consulta, seudonimos: readonly string[]): Promise<Tabla[]> {
+  const { id, cierra, desagregacion } = consulta.config
+  const lista = huella([...seudonimos].sort())
+  await o.bd.consultar('INSERT INTO tablas_entregadas (consulta_id, lista) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, lista])
+  const [previa] = await o.bd.consultar('SELECT lista FROM tablas_entregadas WHERE consulta_id = $1', [id])
+  if (previa!.lista !== lista) throw new Error('Ya se entregaron los grupos de otra lista de votantes')
+
+  const votaron = new Set(seudonimos)
+  const votantes: Votante[] = []
+  for (const c of await o.bd.consultar('SELECT dni_hmac, sexo, nacimiento, ciudad, provincia FROM cuentas')) {
+    const voto = seudonimoDe(o.claveSeudonimos, c.dni_hmac, id)
+    if (votaron.has(voto)) votantes.push({ voto, sexo: c.sexo, edad: edad(c.nacimiento, new Date(cierra)), ciudad: c.ciudad, provincia: c.provincia })
+  }
+  if (votantes.length !== votaron.size) throw new Error('Hay votos sin cuenta')
+  return armarTablas(desagregacion, votantes)
 }
 
 export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentidad): Promise<void> {
@@ -238,8 +261,7 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
       if (!requisitos) throw new Aviso(404, 'No encontramos esa consulta.')
       const motivo = motivoDeRechazo(requisitos, cuenta as Pick<Persona, 'nacimiento' | 'ciudad' | 'provincia'>)
       if (motivo) throw new Aviso(403, motivo, 'no-habilitado')
-      // Sale del DNI y no de la cuenta: rehacer la cuenta no da un segundo voto.
-      const seudonimo = hmac(o.claveSeudonimos, JSON.stringify([cuenta.dni_hmac, pedido.body.consulta]))
+      const seudonimo = seudonimoDe(o.claveSeudonimos, cuenta.dni_hmac, pedido.body.consulta)
       return { seudonimo, permiso: await firmarPermiso(o.claveFirma, { consulta: pedido.body.consulta, seudonimo }) }
     })
 }

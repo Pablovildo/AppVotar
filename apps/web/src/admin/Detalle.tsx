@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fecha, paraQuien } from '../textos.ts'
+import { fecha, paraQuien, usoDeDatos } from '../textos.ts'
 import { alEnviar, Boton, Campo, Error_, Pantalla, useAccion } from '../ui.tsx'
 import { admin, type Detalle as Datos, type Invitacion } from './api.ts'
 import { FASES } from './fases.ts'
@@ -96,6 +96,7 @@ export function Detalle({ id, volver, editar }: { id: string; volver: () => void
       <p>Abre: {fecha(c.abre)}<br />Cierra: {fecha(c.cierra)}</p>
       <p>{paraQuien(c.requisitos)}</p>
       <p>Bloques de {c.tamanioBloque} votos. Custodios: {c.nombresCustodios.join(', ')}. Hacen falta {c.umbral}.</p>
+      <p>{usoDeDatos(c.desagregacion) || 'Sin tablas por grupo.'}</p>
       {d.huella && <p className="ayuda cortar">Huella: {d.huella}</p>}
     </Pantalla>
   )

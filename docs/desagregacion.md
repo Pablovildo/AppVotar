@@ -1,6 +1,6 @@
 # Resultados por sexo, edad, ciudad y provincia
 
-**Estado: propuesta, sin programar.** Diseño de la entrega 5.
+**Estado: aprobado y programado** en la entrega 5. La revisión está en `packages/cripto/src/plan.ts`.
 
 ## El problema
 
@@ -21,7 +21,7 @@ Después del cierre, y solo si la consulta lo habilitó antes de publicarse, hay
 - Si queda un solo grupo, la tabla no se publica y se explica por qué.
 - El mínimo es configurable, desde 50.
 
-**Sexo X.** Va a quedar casi siempre por debajo del mínimo. No alcanza con esconderlo: se deduce restando F y M del total. Las únicas salidas son unirlo a otro grupo o no publicar la tabla. Se propone unirlo y decirlo en el nombre, por ejemplo "M y X".
+**Sexo X.** Va a quedar casi siempre por debajo del mínimo. No alcanza con esconderlo: se deduce restando F y M del total. Las únicas salidas son unirlo a otro grupo o no publicar la tabla. Se une y se dice en el nombre, por ejemplo "M y X".
 
 ## Cómo funciona
 
@@ -34,7 +34,11 @@ Después del cierre, y solo si la consulta lo habilitó antes de publicarse, hay
    - ninguna combinación de dos tablas, incluidos los bloques ya publicados, aísla a menos personas que el mínimo;
    - una búsqueda sobre todas las tablas juntas tampoco encuentra una combinación así.
 5. **Cada custodio acepta un solo plan por consulta,** y lo anota en disco. Rechaza cualquier otro, aunque sea seguro por separado.
-6. Los custodios abren las sumas y se publican todas las tablas juntas.
+6. Los custodios abren las sumas y se publican todas las tablas juntas. En ese momento el servicio de votación borra qué voto estaba en cada grupo.
+
+Identidad responde por una sola lista de votantes en cada consulta, para que nadie averigüe datos de personas preguntando de a poco.
+
+Cuando una combinación incluye bloques, el mínimo que se exige es el menor entre el de los grupos y el tamaño del bloque: los bloques ya son públicos.
 
 Si el plan no pasa la revisión, se quita una tabla y se arma de nuevo, antes de mostrarlo a los custodios. El orden para quitar es ciudad, provincia, edad y sexo.
 
@@ -51,19 +55,22 @@ Se simularon 16 votaciones de 120, 300, 1.000 y 3.000 personas, con mínimo de 5
 | 1.000 | 4 | 5 o 6 | 7 a 9 |
 | 3.000 | 4 | 16 o 17 | 27 o 28 |
 
+La versión programada se midió aparte con 14 casos de 300 a 20.000 votos: todos pasaron la revisión, en menos de 6 segundos. Además hay que verificar cada voto que el custodio no haya abierto antes, a unos 45 milésimos de segundo por voto.
+
 La distribución de personas es inventada: sirve para probar la regla, no para predecir una consulta real.
 
 ## Límites
 
 - **La revisión de a dos tablas es exacta. La de todas juntas es una búsqueda:** puede encontrar un problema, no demostrar que no exista. Debe revisarla la auditoría externa.
-- **Baja un poco la separación actual.** Después del cierre, el servicio de votación y los custodios ven el grupo final de cada voto cifrado. No ven nombre, DNI ni qué votó. Hoy no ven nada de eso.
+- **Baja un poco la separación actual.** Desde el cierre hasta que se publican las tablas, el servicio de votación ve el grupo final de cada voto cifrado. También lo ven los custodios al revisarlas. No ven nombre, DNI ni qué votó.
 - **Identidad se entera de quiénes votaron.** Ya sabe quiénes pidieron permiso para votar, que es casi lo mismo.
 - **Las tablas dependen de los datos de identidad.** Los custodios pueden comprobar que un plan es seguro, no que las personas estén en el grupo correcto.
+- **Hasta 800 bloques y grupos en total.** Con más, no se publican tablas. Una consulta grande necesita bloques más grandes: con bloques de 1.000 alcanza para cientos de miles de votos.
 - **Un grupo casi unánime sigue diciendo mucho** sobre sus integrantes. Con temas sensibles conviene subir el mínimo.
 - **El servidor suma las partes de los custodios,** así que quien lo opera puede ver una tabla oculta por unánime.
 
-## Cambios a los requisitos si se aprueba
+## Cambios a los requisitos
 
 - **RF-19** pasa de ocultar el grupo unánime a ocultar toda la tabla de esa pregunta.
-- La regla "un custodio no abre dos conjuntos que se superpongan" tendrá una sola excepción: el plan único revisado.
+- La regla "un custodio no abre dos conjuntos que se superpongan" tiene una sola excepción: el plan único revisado.
 - Se quita la idea de publicar un compromiso con los grupos al votar. No mejora el secreto, y obligaría a mostrar la ciudad exacta para comprobarlo.

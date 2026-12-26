@@ -9,9 +9,10 @@ import { leerPermiso, type Permiso } from '../permisos.ts'
 import {
   buscarConsulta, confirmarClave, custodioPorFicha, FASE, inscribirCustodio, leerCeremonia, leerInvitacion, prepararVotacion, recibirSobres,
 } from './consultas.ts'
-import { armarBloques, bloquesParaCustodio, cerrarVencidas, leerResultados, recibirParte, votosDelBloque } from './escrutinio.ts'
+import { armarBloques, bloquesParaCustodio, leerResultados, recibirParte, votosDelBloque } from './escrutinio.ts'
+import { avanzarCierres, leerGrupos, planParaCustodio, recibirPartesDelPlan, type PedirGrupos } from './tablas.ts'
 
-export type OpcionesVotacion = { bd: Bd; clavePermisos: KeyObject; maximoPorMinuto?: number }
+export type OpcionesVotacion = { bd: Bd; pedirGrupos: PedirGrupos; clavePermisos: KeyObject; maximoPorMinuto?: number }
 
 const lista = (items: object, maxItems: number) => ({ type: 'array', items, minItems: 1, maxItems })
 const HEX = texto(64, { pattern: '^[0-9a-f]+$' })
@@ -63,7 +64,13 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
   await configurar(app, o.maximoPorMinuto ?? 60)
   await prepararVotacion(bd)
 
-  const vencidas = () => cerrarVencidas(bd).catch((e) => console.error('No se pudo cerrar una consulta', e?.code ?? e?.name))
+  let cerrando = false
+  const vencidas = async () => {
+    if (cerrando) return
+    cerrando = true
+    await avanzarCierres(bd, o.pedirGrupos).catch((e) => console.error('No se pudo cerrar una consulta', e?.code ?? e?.name))
+    cerrando = false
+  }
   const reloj = setInterval(() => void vencidas(), 10_000).unref()
   app.addHook('onClose', async () => clearInterval(reloj))
   void vencidas()
@@ -85,15 +92,15 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
     (await bd.consultar(
       `SELECT config, motivo, ${FASE} AS fase FROM consultas WHERE datos IS NOT NULL
        ORDER BY estado = 'publicada' DESC, numero DESC LIMIT 100`)).map((c) => {
-      const { id, titulo, descripcion, organizador, abre, cierra, requisitos } = c.config as ConfigConsulta
-      return { id, titulo, descripcion, organizador, abre, cierra, requisitos, fase: c.fase, motivo: c.motivo }
+      const { id, titulo, descripcion, organizador, abre, cierra, requisitos, desagregacion } = c.config as ConfigConsulta
+      return { id, titulo, descripcion, organizador, abre, cierra, requisitos, desagregacion, fase: c.fase, motivo: c.motivo }
     }))
 
   app.get<{ Params: { id: string } }>('/consultas/:id', async ({ params }) => buscar(params.id))
 
   app.get<{ Params: { id: string } }>('/consultas/:id/resultados', async ({ params }) => {
     const { consulta, fase, motivo } = await buscar(params.id)
-    return { ...(await leerResultados(bd, consulta)), fase, motivo }
+    return { ...(await leerResultados(bd, consulta)), grupos: await leerGrupos(bd, consulta), fase, motivo }
   })
 
   // Se publica por bloques, en orden alfabético y con el total redondeado al bloque:
@@ -174,11 +181,21 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
     return Number(s)
   }
 
+  app.get('/custodio/tablas', async (pedido) => {
+    const c = await conConsulta(pedido)
+    return { plan: await planParaCustodio(bd, c.consulta, c.numero) }
+  })
+  app.post<{ Body: { partes: ParteApertura[] } }>(
+    '/custodio/tablas', { bodyLimit: 32 * 1024 * 1024, schema: { body: objeto({ partes: lista(PARTE, 800) }) } }, async (pedido) => {
+      const c = await conConsulta(pedido)
+      return { publicado: await recibirPartesDelPlan(bd, c.consulta, c.numero, pedido.body.partes) }
+    })
   app.get('/custodio/bloques', async (pedido) => {
     const c = await conConsulta(pedido)
     return bloquesParaCustodio(bd, c.consulta, c.numero)
   })
-  app.get<{ Params: { n: string } }>('/custodio/bloques/:n', async (pedido) => {
+  // Para las tablas, el custodio baja todos los bloques seguidos: necesita un límite más alto.
+  app.get<{ Params: { n: string } }>('/custodio/bloques/:n', { config: { rateLimit: { max: 2000 } } }, async (pedido) => {
     const c = await conConsulta(pedido)
     return { votos: await votosDelBloque(bd, c.consulta, numeroDeBloque(pedido.params.n)) }
   })

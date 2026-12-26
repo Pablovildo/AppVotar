@@ -4,6 +4,7 @@ Consultas ciudadanas con identidad validada y voto secreto. **Es una demo simula
 
 - [Requisitos y plan de entregas](docs/requisitos.md)
 - [Cómo se protege el voto](packages/cripto/README.md)
+- [Cómo se protegen los resultados por sexo, edad y lugar](docs/desagregacion.md)
 
 ## Probar la demo
 
@@ -20,6 +21,8 @@ npm run demo
 Abrí `http://localhost:8080`. Los emails se muestran en pantalla y las personas son inventadas. Para empezar de cero, detené la demo y borrá la carpeta `datos/`.
 
 El **Panel de la demo**, en el aviso amarillo, te deja hacer el papel de los demás: agregar votos inventados, abrir bloques como custodio y cerrar la consulta. Para ver los primeros resultados hacen falta 100 votos y 2 custodios.
+
+Los resultados por sexo, edad, provincia y ciudad aparecen después del cierre, cuando 2 custodios abren las tablas. Conviene agregar unos 300 votos: con pocos, casi todos los grupos quedan unidos.
 
 ### Administrar
 
@@ -89,6 +92,8 @@ Además de lo que indica el README de criptografía:
 
 - Conectar un proveedor de identidad y el envío real de emails.
 - Correr los dos servicios en procesos separados, con usuarios de base y claves propias. En la demo comparten proceso.
+- Firmar el pedido de grupos de votación a identidad cuando corran separados.
+- Que la auditoría externa revise la búsqueda de personas aisladas al combinar tablas.
 - Límite de intentos compartido entre servidores. Hoy vive en la memoria de cada proceso.
 - Configurar proxies y monitoreo para que no guarden IP ni horario de los votos.
 - Quitar el panel de la demo: tiene en el servidor las claves de los custodios que simula, así que podría abrir votos.

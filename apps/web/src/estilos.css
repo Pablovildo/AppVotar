@@ -106,3 +106,8 @@ dl.datos div + div { margin-top: 0; }
 .registro .ayuda { display: block; }
 .comando { padding: 1rem; border-radius: .5rem; background: var(--fondo); font: 1rem/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 a.enlace { display: inline-flex; align-items: center; }
+h3 { margin: 1.5rem 0 .5rem; font-size: 1.125rem; }
+.comparar { margin-bottom: 1.25rem; padding-top: .75rem; border-top: 1px solid var(--linea); }
+.comparar h4 { margin: 0 0 .5rem; font-size: 1.125rem; }
+.comparar .barras { margin: 0; }
+.comparar .barras li { margin-bottom: .75rem; }

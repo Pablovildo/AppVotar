@@ -15,6 +15,7 @@ export const config: ConfigConsulta = {
   requisitos: { edadMinima: 18, lugares: [] },
   nombresCustodios: ['Ana', 'Beto', 'Caro'],
   tamanioBloque: 50,
+  desagregacion: { dimensiones: ['sexo', 'edad'], minimo: 50 },
   custodios: 3,
   umbral: 2,
 }

@@ -4,7 +4,7 @@ import { api, ErrorApi, type Resumen } from './api.ts'
 import { Ingreso } from './Ingreso.tsx'
 import { PanelDemo } from './PanelDemo.tsx'
 import { Resultados } from './Resultados.tsx'
-import { fecha, paraQuien } from './textos.ts'
+import { fecha, paraQuien, usoDeDatos } from './textos.ts'
 import { alEnviar, Boton, Campo, Error_, Pantalla, Simulacion, useAccion } from './ui.tsx'
 import { Votar } from './Votar.tsx'
 
@@ -82,7 +82,7 @@ export function App() {
                 <h2>{c.titulo}</h2>
                 <p>{c.descripcion}</p>
                 <p className="ayuda">Organiza: {c.organizador}</p>
-                <p className="ayuda">{paraQuien(c.requisitos)}</p>
+                <p className="ayuda">{paraQuien(c.requisitos)} {usoDeDatos(c.desagregacion)}</p>
                 <p className="ayuda">{c.fase === 'programada' ? `Abre: ${fecha(c.abre)}` : `Cierra: ${fecha(c.cierra)}`}</p>
                 {c.fase === 'abierta'
                   ? <Boton ocupado={ocupado} onClick={() => ejecutar(() => participar(c.id))}>Participar</Boton>

@@ -61,7 +61,7 @@ export function PanelDemo({ volver, verResultados }: { volver: () => void; verRe
       </section>}
       {p?.fase === 'abierta' && <section>
         <h2>Sumar votantes</h2>
-        <p>Con {p.tamanioBloque * 2} votos se arma el primer bloque de {p.tamanioBloque}. Siempre queda uno retenido hasta el cierre.</p>
+        <p>Los inventa con edad, sexo y domicilio. Con {p.tamanioBloque * 2} votos se arma el primer bloque de {p.tamanioBloque}. Siempre queda uno retenido hasta el cierre.</p>
         <div className="botones">
           {accion('Agregar 1 voto', () => api.panelVotos(p.id, 1).then(() => 'Se agregó 1 voto ficticio.'))}
           {accion('Agregar 50 votos', () => api.panelVotos(p.id, 50).then(() => 'Se agregaron 50 votos ficticios.'))}
@@ -79,6 +79,11 @@ export function PanelDemo({ volver, verResultados }: { volver: () => void; verRe
                   ? accion(`Abrir un bloque (${c.pendientes})`, async () => {
                       const r = await api.panelCustodio(p.id, c.numero)
                       return `${c.nombre} abrió su parte del bloque ${r.bloque}. ${r.publicado ? 'El total ya es público.' : 'Falta otro custodio.'}`
+                    })
+                  : c.tablas
+                    ? accion('Abrir las tablas por grupo', async () => {
+                      const r = await api.panelCustodio(p.id, c.numero)
+                      return `${c.nombre} revisó y abrió las tablas. ${r.publicado ? 'Ya son públicas.' : 'Falta otro custodio.'}`
                     })
                   : <span className="ayuda">Sin bloques pendientes</span>}
             </li>
