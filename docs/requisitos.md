@@ -1,0 +1,179 @@
+# AppVotar: requisitos
+
+Versión 0.1, para revisión. Los puntos marcados **[Supuesto]** no los definiste vos: son propuestas a confirmar.
+
+## 1. Qué es
+
+Plataforma web para consultas abiertas y no vinculantes. Una persona valida su identidad con el DNI, vota una sola vez por consulta y nadie, tampoco el administrador, puede saber qué votó.
+
+No es un sistema de voto electoral oficial. Su seguridad no debe presentarse como equivalente a la de una elección.
+
+## 2. Decisiones tomadas
+
+| Tema | Decisión |
+|---|---|
+| Uso | Consulta abierta, no vinculante |
+| Identidad | DNI más selfie con prueba de vida, contra RENAPER. Simulado al principio |
+| Ingreso posterior | Contraseña y código por email |
+| Habilitados | Configurable por consulta: edad mínima, provincia, localidad |
+| Consultas | Varias, creadas por administradores |
+| Boleta | Una o varias preguntas; cada una con lista de opciones y voto en blanco |
+| Secreto | También frente al administrador |
+| Resultados parciales | Solo totales, por bloques de tamaño configurable |
+| Bloque final incompleto | Se suma al bloque anterior |
+| Desagregación | Solo al cierre: por sexo, edad, ciudad o provincia, una dimensión por vez |
+| Mínimo por grupo | Configurable, nunca menor a 50 |
+| Custodios | Configurable por consulta, mínimo 2 de 3 |
+| Comprobante | Código que prueba que el voto está incluido, sin mostrar la opción |
+| Fotos | Se borran apenas termina la validación |
+| Plataforma | Web pensada para celular |
+| Escala | Desde grupos chicos hasta el padrón nacional |
+
+## 3. Roles
+
+- **Votante:** valida su identidad, vota y verifica su comprobante.
+- **Administrador:** crea y configura consultas. No puede descifrar votos.
+- **Custodio:** tiene una parte de la clave. Varios juntos abren solamente totales.
+- **Público:** ve resultados y la lista de comprobantes, sin iniciar sesión.
+
+Un administrador no puede ser custodio de su propia consulta. **[Supuesto]**
+
+## 4. Recorrido del votante
+
+1. Abre el link y ve de qué trata la consulta y quién la organiza.
+2. La primera vez, escanea el DNI, se saca la selfie y crea su cuenta. Después entra con contraseña y código por email.
+3. Elige una respuesta o "voto en blanco" en cada pregunta.
+4. Revisa y confirma. Se le avisa que el voto es definitivo.
+5. Recibe su código de comprobante.
+
+Antes de votar ve en lenguaje simple qué datos se usan y si los resultados se van a desagregar.
+
+## 5. Requisitos funcionales
+
+### Identidad y cuenta
+
+- **RF-01** Validar DNI y selfie con prueba de vida mediante un módulo reemplazable: simulador, proveedor o RENAPER.
+- **RF-02** Permitir una sola cuenta por DNI.
+- **RF-03** Guardar solo lo necesario: resultado de la validación, email, sexo, fecha de nacimiento, ciudad y provincia.
+- **RF-04** Borrar las fotos al terminar la validación, salga bien o mal. No deben quedar en registros ni en copias de seguridad.
+- **RF-05** Repetir la selfie para recuperar la cuenta o cambiar el email. Tener acceso al correo no debe alcanzar para tomar la cuenta. **[Supuesto]**
+
+### Consultas
+
+- **RF-06** Crear consultas con título, descripción, apertura, cierre, preguntas, opciones y requisitos de participación.
+- **RF-07** Agregar siempre "voto en blanco" a cada pregunta.
+- **RF-08** Configurar tamaño de bloque, mínimo por grupo, dimensiones a desagregar y custodios.
+- **RF-09** Congelar toda la configuración al abrir la consulta. Solo se puede cancelar, y la cancelación es pública.
+
+### Voto
+
+- **RF-10** Aceptar un solo voto por persona y por consulta, también ante doble clic, reintentos o pedidos simultáneos.
+- **RF-11** Cifrar el voto en el dispositivo. El servidor nunca recibe la opción elegida.
+- **RF-12** Rechazar votos mal formados mediante una prueba criptográfica que no revela el contenido.
+- **RF-13** Entregar un código de comprobante y publicar la lista por lotes, en orden aleatorio y sin hora.
+
+### Resultados
+
+- **RF-14** Publicar un bloque recién cuando se completa el siguiente. Así, al cierre siempre queda un bloque completo para sumarle el resto.
+- **RF-15** Si al cierre no se llega al tamaño de un bloque, no publicar resultados y explicar el motivo. **[Supuesto]**
+- **RF-16** Mostrar cantidad y porcentaje por opción, votos en blanco y participación total.
+- **RF-17** Habilitar la desagregación solo después del cierre, en tablas separadas y sin cruces. La edad va en rangos.
+- **RF-18** Agrupar en "Otros" los grupos por debajo del mínimo. Si "Otros" no llega al mínimo, sumar o esconder otro grupo para que no se deduzca por resta, incluso entre ciudad y provincia.
+- **RF-19** No publicar el detalle de un grupo donde todos votaron igual, porque revelaría el voto de cada integrante. **[Supuesto]**
+- **RF-20** En consultas con varias preguntas, contar cada una por separado. Nunca mostrar combinaciones de respuestas.
+- **RF-21** Aplicar las mismas reglas a lo que ve el administrador y a lo que ve el público. **[Supuesto]**
+
+## 6. Cómo se protege el secreto
+
+**Recomendación: sumar los votos sin descifrarlos (cifrado homomórfico), en lugar de mezclarlos y abrirlos uno por uno.** Es un cambio respecto de la opción "cifrado y mezclado" que elegiste, motivado por la desagregación. Para desagregar después de mezclar, cada voto tendría que viajar con sexo, edad y ciudad; al abrirlo, esos datos podrían identificar a la persona.
+
+Funciona así:
+
+1. El celular cifra el voto con la clave pública de la consulta.
+2. El servidor suma los votos cifrados de un bloque o de un grupo, sin poder leerlos.
+3. Los custodios descifran solamente esa suma. Ningún voto individual se abre.
+4. La herramienta del custodio verifica por su cuenta que la suma tenga la cantidad mínima de votos. Si no, un administrador podría pedir "la suma" de un solo voto.
+
+| Quién | Qué puede saber |
+|---|---|
+| Público | Totales y lista de comprobantes |
+| Administrador | Quién participó, nunca qué votó |
+| Un custodio solo | Nada adicional |
+| Quien robe la base | Datos personales y participación, no el voto |
+| Suficientes custodios coludidos, con acceso a la base | Podrían descifrar votos |
+
+El último caso no se puede eliminar por completo. Por eso importan la independencia y la cantidad de custodios.
+
+### Límites que hay que comunicar
+
+- **Presión o compra de votos:** al votar desde casa, alguien puede mirar la pantalla. El comprobante sin opción lo dificulta, no lo impide.
+- **Celular infectado:** un programa malicioso puede ver o cambiar el voto antes del cifrado.
+- **Votantes falsos:** un operador deshonesto podría inventar identidades. Se reduce con validaciones firmadas por el proveedor y auditoría externa.
+- **Grupos chicos:** con pocos votos, un resultado casi unánime dice mucho sobre cada persona, por más cifrado que haya.
+
+## 7. Seguridad
+
+- **RS-01** Usar bibliotecas criptográficas revisadas. No inventar algoritmos ni protocolos.
+- **RS-02** Separar identidad y votación en servicios, bases y permisos distintos.
+- **RS-03** Guardar el DNI protegido con una clave externa a la base. Un hash simple se revierte probando todos los números de DNI.
+- **RS-04** No registrar IP, hora exacta ni identificadores junto al voto, tampoco en balanceadores, monitoreo o servicios externos.
+- **RS-05** Guardar contraseñas con Argon2id. Los códigos por email vencen rápido, sirven una vez y tienen intentos limitados.
+- **RS-06** Exigir passkey o llave física a administradores y custodios. **[Supuesto]**
+- **RS-07** Limitar intentos y automatización por cuenta, dispositivo y red.
+- **RS-08** No usar analítica ni código de terceros en las pantallas de identidad y voto.
+- **RS-09** Registrar las acciones administrativas de forma que no puedan alterarse sin que se note.
+- **RS-10** Incluir en cada cambio análisis de código, dependencias y secretos. Usar OWASP ASVS como lista de control.
+- **RS-11** Contratar una auditoría criptográfica y una prueba de penetración externas antes de usar datos reales.
+
+**Mejora sugerida:** ofrecer passkeys también a los votantes. La contraseña con código por email es vulnerable a páginas falsas que piden ambos datos.
+
+## 8. Experiencia y calidad
+
+- Una decisión por pantalla, texto simple y botones grandes.
+- Accesibilidad WCAG 2.2 nivel AA, con alternativa para quien no puede completar la selfie.
+- Orden de opciones aleatorio configurable, para no favorecer a la primera. **[Supuesto]**
+- Un corte de conexión no debe duplicar ni perder el voto: siempre se puede consultar si quedó registrado.
+- La arquitectura debe crecer sin rediseño, pero la escala nacional solo se afirma después de pruebas de carga.
+
+## 9. Tecnología propuesta
+
+- **Aplicación:** TypeScript, React como web instalable y API en Node.js.
+- **Datos:** PostgreSQL, con bases separadas para identidad y votación.
+- **Despliegue:** contenedores, para poder elegir nube o centro de datos local.
+- **Criptografía:** evaluar primero ElectionGuard y Belenios, que ya resuelven suma cifrada, custodios y comprobantes. Es el mayor riesgo técnico, así que se prueba al inicio.
+
+## 10. Legal, antes de usar datos reales
+
+A revisar con un abogado:
+
+- Ley 25.326 de datos personales: consentimiento, biometría, registro de bases y transferencia al exterior.
+- Condiciones de RENAPER o del proveedor de identidad.
+- Normas sobre encuestas y su difusión en período electoral, si la consulta es política.
+- Plazo de conservación y borrado de datos. **[Supuesto]** Borrar el vínculo entre persona y voto cifrado al terminar el período de reclamos.
+
+## 11. Entregas
+
+1. **Prueba técnica:** cifrar, sumar y abrir un bloque con 2 de 3 custodios.
+2. **Votar:** identidad simulada, cuenta, una pregunta, voto único y comprobante.
+3. **Resultados:** bloques, cierre y bloque final.
+4. **Administración:** alta de consultas, varias preguntas, requisitos y custodios.
+5. **Desagregación:** tablas por dimensión con protección de grupos chicos.
+6. **Piloto real:** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.
+
+Las entregas 1 a 5 forman la demo. Usa solo datos ficticios y muestra un aviso permanente de que es una simulación.
+
+### La demo está lista cuando
+
+- Una persona nueva completa el recorrido desde un celular sin ayuda.
+- Dos votos simultáneos de la misma persona producen uno solo.
+- Con bloques de 50: 99 votos no muestran nada, 100 muestran los primeros 50, y un cierre con 107 muestra los 107.
+- Ningún pedido, registro o tabla del servidor contiene la opción elegida sin cifrar.
+- La herramienta del custodio se niega a abrir una suma con menos votos que el mínimo.
+- Un grupo de 49 votos no aparece ni puede calcularse por diferencia.
+
+## 12. A confirmar
+
+1. ¿Aceptás la suma cifrada en lugar de la mezcla? (sección 6)
+2. ¿Qué tamaño mínimo de bloque se permite? Propuesta: 50, igual que los grupos. Implica que una consulta con menos de 50 votos no publica resultados.
+3. ¿El resultado desagregado es público o solo para el administrador? Propuesta: público.
+4. ¿Los supuestos marcados están bien?
