@@ -2,6 +2,7 @@ import { cifrarVoto, comprobante } from '@appvotar/cripto'
 import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { firmarPermiso } from '../src/permisos.ts'
+import { armarBloques, cerrarConsulta } from '../src/votacion/escrutinio.ts'
 import { preparar } from './ayuda.ts'
 
 let t: Awaited<ReturnType<typeof preparar>>
@@ -60,7 +61,7 @@ it('rechaza un voto dañado o con datos de más', async () => {
 
 it('no guarda la opción, el email ni la hora junto al voto', async () => {
   const columnas = await t.bdV.consultar(`SELECT column_name AS c FROM information_schema.columns WHERE table_name = 'votos'`)
-  expect(columnas.map((x) => x.c).sort()).toEqual(['comprobante', 'consulta_id', 'orden', 'seudonimo', 'voto'])
+  expect(columnas.map((x) => x.c).sort()).toEqual(['bloque', 'comprobante', 'consulta_id', 'orden', 'seudonimo', 'voto'])
   const todo = JSON.stringify(await t.bdV.consultar('SELECT * FROM votos'), (_k, v) => (typeof v === 'bigint' ? String(v) : v))
   for (const dato of ['Una plaza', 'Una biblioteca', 'blanco', '@']) expect(todo).not.toContain(dato)
 })
@@ -73,19 +74,17 @@ it('publica comprobantes por bloque, ordenados, y todos al cierre', async () => 
     for (let i = n; i < total; i++)
       await t.bdV.consultar(`INSERT INTO votos (consulta_id, seudonimo, comprobante, voto) VALUES ($1, $2, $3, '{}')`,
         [t.consulta.config.id, `relleno-${i}`, `R${(i * 37) % 1000}`])
+    await armarBloques(t.bdV, t.consulta)
   }
   await rellenar(99)
   expect(await listar()).toHaveLength(0)
-  await rellenar(100)
-  expect(await listar()).toHaveLength(50)
   await rellenar(107)
   const parcial = await listar()
-  expect(parcial).toHaveLength(50)
-  const llegada = await t.bdV.consultar('SELECT comprobante FROM votos ORDER BY orden LIMIT 50')
-  expect(parcial).not.toEqual(llegada.map((f) => f.comprobante))
-  expect([...parcial].sort()).toEqual([...llegada.map((f) => f.comprobante)].sort())
+  const llegada = (await t.bdV.consultar('SELECT comprobante FROM votos ORDER BY orden LIMIT 50')).map((f) => f.comprobante)
+  expect(parcial).not.toEqual(llegada)
+  expect([...parcial].sort()).toEqual([...llegada].sort())
 
-  await t.bdV.consultar('UPDATE consultas SET abierta = false')
+  await cerrarConsulta(t.bdV, t.consulta)
   expect(await listar()).toHaveLength(107)
   const tarde = await t.post('votacion/votos', await emitir('tarde'))
   expect([tarde.estado, tarde.datos.codigo]).toEqual([409, 'cerrada'])

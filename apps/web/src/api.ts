@@ -19,7 +19,7 @@ async function pedir<T>(ruta: string, cuerpo?: object): Promise<T> {
   try {
     r = await fetch(`/api/${ruta}`, {
       ...(cuerpo && { method: 'POST', body: JSON.stringify(cuerpo), headers: { 'content-type': 'application/json' } }),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(30_000),
     })
     datos = await r.json()
   } catch {
@@ -30,6 +30,14 @@ async function pedir<T>(ruta: string, cuerpo?: object): Promise<T> {
 }
 
 export type Resumen = { id: string; titulo: string; descripcion: string; organizador: string; abierta: boolean }
+export type Resultados = {
+  titulo: string; abierta: boolean; tamanioBloque: number; umbral: number; contados: number; enEspera: number
+  preguntas: { id: string; texto: string; opciones: { nombre: string; votos: number }[] }[]
+}
+export type Panel = {
+  id: string; titulo: string; abierta: boolean; umbral: number; tamanioBloque: number; votos: number; sueltos: number
+  custodios: { numero: number; pendientes: number }[]
+}
 export type EmailSimulado = { para: string; codigo: string }
 export type Permiso = { seudonimo: string; permiso: string }
 
@@ -37,7 +45,13 @@ export const api = {
   consultas: () => pedir<Resumen[]>('votacion/consultas'),
   consulta: (id: string) => pedir<{ consulta: Consulta; abierta: boolean }>(`votacion/consultas/${encodeURIComponent(id)}`),
   comprobantes: (id: string) =>
-    pedir<{ tamanioBloque: number; comprobantes: string[] }>(`votacion/consultas/${encodeURIComponent(id)}/comprobantes`),
+    pedir<{ comprobantes: string[] }>(`votacion/consultas/${encodeURIComponent(id)}/comprobantes`),
+  resultados: (id: string) => pedir<Resultados>(`votacion/consultas/${encodeURIComponent(id)}/resultados`),
+  panel: () => pedir<Panel>('demo/'),
+  panelVotos: (cantidad: number) => pedir('demo/votos', { cantidad }),
+  panelCustodio: (n: number) => pedir<{ bloque: number; publicado: boolean }>(`demo/custodios/${n}`, {}),
+  panelCerrar: () => pedir('demo/cierre', {}),
+  panelNueva: () => pedir('demo/consulta', {}),
   sesion: () => pedir<{ activa: boolean; email?: string }>('identidad/sesion'),
   salir: () => pedir('identidad/salir', {}),
   verificar: (dni: string) => pedir<{ ficha: string; nombre: string; yaTeniaCuenta: boolean }>('identidad/verificacion', { dni }),

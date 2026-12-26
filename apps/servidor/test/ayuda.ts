@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import type { Consulta } from '@appvotar/cripto'
 import { crearApp } from '../src/app.ts'
@@ -20,10 +23,13 @@ async function nuevaBd(nombre: string) {
 }
 
 export async function preparar(maximoPorMinuto = 10_000) {
+  const carpeta = mkdtempSync(join(tmpdir(), 'appvotar-'))
   const [bdI, bdV, creada] = await Promise.all([nuevaBd('identidad'), nuevaBd('votacion'), crearConsulta(configDemo)])
   const consulta: Consulta = creada.consulta
   await prepararVotacion(bdV)
-  await publicarConsulta(bdV, consulta)
+  await publicarConsulta(bdV, consulta, creada.credenciales.map((c) => c.ficha))
+  const archivoCustodio = (_consulta: string, n: number) => join(carpeta, `custodio-${n}.json`)
+  for (const c of creada.credenciales) writeFileSync(archivoCustodio('', c.numero), JSON.stringify(c))
   const firma = generateKeyPairSync('ed25519')
   const app = await crearApp({
     identidad: {
@@ -31,6 +37,7 @@ export async function preparar(maximoPorMinuto = 10_000) {
       claveFirma: firma.privateKey, enviarCodigo: async () => {}, mostrarCodigo: true, cookieSegura: true, maximoPorMinuto,
     },
     votacion: { bd: bdV, clavePermisos: firma.publicKey, maximoPorMinuto },
+    panel: { bd: bdV, archivoCustodio, nuevaConsulta: async () => {} },
   })
 
   const post = async (url: string, payload: object = {}, sesion?: string) => {
@@ -47,7 +54,8 @@ export async function preparar(maximoPorMinuto = 10_000) {
   const permiso = async (sesion: string) => (await post('identidad/permiso', { consulta: consulta.config.id }, sesion)).datos as { seudonimo: string; permiso: string }
   const cerrar = async () => {
     await app.close()
+    rmSync(carpeta, { recursive: true, force: true })
     await Promise.all([bdI.cerrar(), bdV.cerrar()])
   }
-  return { app, bdI, bdV, consulta, firma, post, get, alta, permiso, cerrar }
+  return { app, archivoCustodio, credenciales: creada.credenciales, bdI, bdV, consulta, firma, post, get, alta, permiso, cerrar }
 }

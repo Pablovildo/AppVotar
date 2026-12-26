@@ -1,4 +1,4 @@
-import { cifrarVoto, congelarConsulta, Custodio, EN_BLANCO, generarAporte, type ConfigConsulta } from '../src/index.ts'
+import { cifrarVoto, congelarConsulta, Custodio, EN_BLANCO, generarAporte, type ConfigConsulta, type Memoria } from '../src/index.ts'
 
 export const config: ConfigConsulta = {
   id: 'plaza',
@@ -14,13 +14,18 @@ export const config: ConfigConsulta = {
   umbral: 2,
 }
 
+export const memoriaVacia = (): Memoria => {
+  const filas: [string, string][] = []
+  return { leer: async () => filas, anotar: async (votos, apertura) => void filas.push(...votos.map((v) => [v, apertura] as [string, string])) }
+}
+
 export async function preparar(c: ConfigConsulta = config) {
   const generados = await Promise.all(
     Array.from({ length: c.custodios }, (_, i) => generarAporte(c.id, i + 1, c.custodios, c.umbral)),
   )
   const consulta = await congelarConsulta(c, generados.map((g) => g.aporte))
   const partesPara = (n: number) => generados.flatMap((g) => g.partes).filter((p) => p.para === n)
-  const custodios = await Promise.all(generados.map((_, i) => Custodio.crear(i + 1, consulta, partesPara(i + 1))))
+  const custodios = await Promise.all(generados.map((_, i) => Custodio.crear(i + 1, consulta, partesPara(i + 1), memoriaVacia())))
   return { consulta, custodios, partesPara }
 }
 
@@ -42,6 +47,6 @@ export const contar = (desde: number, hasta: number) => {
 export async function prepararVotos(cantidad: number) {
   const base = await preparar()
   const votos = await Promise.all(Array.from({ length: cantidad }, (_, i) => cifrarVoto(base.consulta, `voto-${i}`, eleccion(i))))
-  const nuevos = () => Promise.all([1, 2, 3].map((n) => Custodio.crear(n, base.consulta, base.partesPara(n))))
+  const nuevos = () => Promise.all([1, 2, 3].map((n) => Custodio.crear(n, base.consulta, base.partesPara(n), memoriaVacia())))
   return { ...base, votos, nuevos }
 }

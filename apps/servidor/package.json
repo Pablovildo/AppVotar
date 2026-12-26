@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@appvotar/cripto": "0.0.1",
+    "@appvotar/custodio": "0.0.1",
     "@electric-sql/pglite": "0.6.4",
     "@fastify/cookie": "11.1.6",
     "@fastify/helmet": "13.2.1",

@@ -2,6 +2,8 @@ import type { Consulta } from '@appvotar/cripto'
 import { useEffect, useState } from 'react'
 import { api, ErrorApi, type Resumen } from './api.ts'
 import { Ingreso } from './Ingreso.tsx'
+import { PanelDemo } from './PanelDemo.tsx'
+import { Resultados } from './Resultados.tsx'
 import { alEnviar, Boton, Campo, Error_, Pantalla, useAccion } from './ui.tsx'
 import { Votar } from './Votar.tsx'
 
@@ -11,6 +13,8 @@ type Vista =
   | { t: 'votar'; consulta: Consulta }
   | { t: 'comprobante'; id: string; codigo: string; yaHabiaVotado: boolean }
   | { t: 'buscar'; id: string }
+  | { t: 'resultados'; id: string }
+  | { t: 'panel' }
 
 export function App() {
   const [vista, setVista] = useState<Vista>({ t: 'inicio' })
@@ -21,7 +25,11 @@ export function App() {
   // El botón "atrás" del celular vuelve al inicio en lugar de salir de la aplicación.
   // En el historial no se guarda ningún dato de la votación.
   useEffect(() => {
-    const atras = () => setVista({ t: 'inicio' })
+    const atras = () => {
+      setVista({ t: 'inicio' })
+      // La consulta pudo haber cerrado. Va aparte de `ejecutar` para no borrar un aviso en pantalla.
+      api.consultas().then(setConsultas, () => {})
+    }
     window.addEventListener('popstate', atras)
     return () => window.removeEventListener('popstate', atras)
   }, [])
@@ -72,6 +80,9 @@ export function App() {
                 {c.abierta
                   ? <Boton ocupado={ocupado} onClick={() => ejecutar(() => participar(c.id))}>Participar</Boton>
                   : <p><strong>Esta consulta ya cerró.</strong></p>}
+                <p><button type="button" className="enlace" onClick={() => ir({ t: 'resultados', id: c.id })}>
+                  {c.abierta ? 'Ver resultados parciales' : 'Ver resultados'}
+                </button></p>
                 <p><button type="button" className="enlace" onClick={() => ir({ t: 'buscar', id: c.id })}>Verificar un comprobante</button></p>
               </article>
             ))}
@@ -109,12 +120,18 @@ export function App() {
         )
       case 'buscar':
         return <Buscar id={vista.id} volver={inicio} />
+      case 'resultados':
+        return <Resultados id={vista.id} volver={inicio} />
+      case 'panel':
+        return <PanelDemo volver={inicio} verResultados={(id) => ir({ t: 'resultados', id })} />
     }
   }
 
   return (
     <>
-      <aside className="simulacion" aria-label="Aviso"><strong>Simulación.</strong> No uses datos reales. Los votos no tienen validez.</aside>
+      <aside className="simulacion" aria-label="Aviso"><strong>Simulación.</strong> No uses datos reales. Los votos no tienen validez.{' '}
+        {vista.t !== 'panel' && <button type="button" onClick={() => ir({ t: 'panel' })}>Panel de la demo</button>}
+      </aside>
       <header>
         <span className="marca">AppVotar</span>
         {email && <button type="button" onClick={salir}>Cerrar sesión</button>}

@@ -108,6 +108,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 
 - **El umbral debe ser más de la mitad de los custodios.** Con 2 de 5, dos custodios podrían abrir un bloque y otros dos el mismo bloque más un voto. La resta revelaría ese voto. Con mayoría, siempre hay alguien en común que se niega.
 - **Un custodio no abre dos conjuntos que se superpongan.** Por la misma razón, debe recordar para siempre qué votos ya contó.
+- **La composición de un bloque se fija una sola vez.** Si se recalculara, un voto demorado podría entrar en un bloque ya abierto y la diferencia lo revelaría.
 - **La desagregación necesita un diseño propio.** Sus grupos se superponen con los bloques ya publicados, así que choca con la regla anterior. Hay que fijar los grupos de cada voto al emitirlo, publicar un compromiso con ellos y que el custodio revise el plan completo de tablas antes de abrir ninguna.
 
 ### Límites que hay que comunicar
@@ -161,7 +162,7 @@ A revisar con un abogado:
 
 1. **Prueba técnica (hecha, ver `packages/cripto`):** cifrar, sumar y abrir un bloque con 2 de 3 custodios.
 2. **Votar (hecha, ver `apps/`):** identidad simulada, cuenta, una pregunta, voto único y comprobante.
-3. **Resultados:** bloques, cierre y bloque final.
+3. **Resultados (hecha, ver `apps/custodio`):** bloques, cierre y bloque final.
 4. **Administración:** alta de consultas, varias preguntas, requisitos y custodios.
 5. **Desagregación:** tablas por dimensión con protección de grupos chicos.
 6. **Piloto real:** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.

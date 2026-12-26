@@ -1,4 +1,6 @@
 import { congelarConsulta, EN_BLANCO, generarAporte, type ConfigConsulta } from '@appvotar/cripto'
+import type { Credencial } from '@appvotar/custodio'
+import { randomBytes } from 'node:crypto'
 
 export const configDemo: ConfigConsulta = {
   id: 'terreno-estacion',
@@ -15,11 +17,17 @@ export const configDemo: ConfigConsulta = {
   umbral: 2,
 }
 
-/** Simula a los custodios. Devuelve por separado lo secreto de cada uno. */
+/** Simula a los custodios. Devuelve por separado la credencial secreta de cada uno. */
 export async function crearConsulta(config: ConfigConsulta) {
   const generados = await Promise.all(
     Array.from({ length: config.custodios }, (_, i) => generarAporte(config.id, i + 1, config.custodios, config.umbral)))
   const consulta = await congelarConsulta(config, generados.map((g) => g.aporte))
-  const secretos = generados.map((_, i) => generados.flatMap((g) => g.partes).filter((p) => p.para === i + 1))
-  return { consulta, secretos }
+  const credenciales = generados.map((_, i): Credencial => ({
+    numero: i + 1,
+    ficha: randomBytes(32).toString('base64url'),
+    consulta,
+    partes: generados.flatMap((g) => g.partes).filter((p) => p.para === i + 1)
+      .map((p) => ({ ...p, valor: p.valor.toString() })),
+  }))
+  return { consulta, credenciales }
 }

@@ -1,0 +1,19 @@
+{
+  "name": "@appvotar/custodio",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": "./src/herramienta.ts",
+  "scripts": {
+    "custodio": "tsx src/cli.ts",
+    "tipos": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@appvotar/cripto": "0.0.1",
+    "tsx": "4.23.16"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Custodio } from '../src/index.ts'
-import { config, prepararVotos } from './ayuda.ts'
+import { memoriaVacia, prepararVotos } from './ayuda.ts'
 
 const { consulta, nuevos, partesPara, votos } = await prepararVotos(51)
 
@@ -33,12 +33,23 @@ describe('el custodio se niega a', () => {
     expect(r.map((x) => x.status)).toEqual(['fulfilled', 'rejected'])
   }, 30_000)
 
+  it('olvidar lo que abrió antes de reiniciarse, ni entregar nada si no pudo anotarlo', async () => {
+    const memoria = memoriaVacia()
+    const antes = await Custodio.crear(1, consulta, partesPara(1), memoria)
+    await antes.abrir(votos.slice(0, 50))
+    const despues = await Custodio.crear(1, consulta, partesPara(1), memoria)
+    await expect(despues.abrir(votos.slice(0, 51))).rejects.toThrow('ya se contó')
+
+    const rota = { leer: async () => [], anotar: () => Promise.reject(new Error('disco lleno')) }
+    await expect((await Custodio.crear(1, consulta, partesPara(1), rota)).abrir(votos.slice(0, 50))).rejects.toThrow('disco lleno')
+  }, 30_000)
+
   it('trabajar con una consulta alterada', async () => {
     const alterada = structuredClone(consulta) as any
     alterada.config.umbral = 3
-    await expect(Custodio.crear(1, alterada, partesPara(1))).rejects.toThrow()
+    await expect(Custodio.crear(1, alterada, partesPara(1), memoriaVacia())).rejects.toThrow()
     const otroTexto = structuredClone(consulta) as any
     otroTexto.config.preguntas[0].texto = 'Otra cosa'
-    await expect(Custodio.crear(1, otroTexto, partesPara(1))).rejects.toThrow('alterada')
+    await expect(Custodio.crear(1, otroTexto, partesPara(1), memoriaVacia())).rejects.toThrow('alterada')
   })
 })

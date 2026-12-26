@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react'
+import { api, type Resultados as Datos } from './api.ts'
+import { Error_, Pantalla, useAccion } from './ui.tsx'
+
+const numero = new Intl.NumberFormat('es-AR')
+const porcentaje = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 })
+const cuantos = (n: number) => `${numero.format(n)} ${n === 1 ? 'voto' : 'votos'}`
+
+export function Resultados({ id, volver }: { id: string; volver: () => void }) {
+  const [r, setR] = useState<Datos>()
+  const { ocupado, error, ejecutar } = useAccion()
+  const cargar = () => ejecutar(async () => setR(await api.resultados(id)))
+  useEffect(() => void cargar(), [id])
+
+  return (
+    <Pantalla titulo={!r || r.abierta ? 'Resultados parciales' : r.enEspera ? 'Resultados en recuento' : 'Resultados finales'} volver={volver}>
+      <Error_>{error}</Error_>
+      {!r && !error && <p>Cargando…</p>}
+      {r && <>
+        <p><strong>{r.titulo}</strong></p>
+        <p>{estado(r)}</p>
+        {r.contados > 0 && r.preguntas.map((p) => (
+          <section key={p.id}>
+            <h2>{p.texto}</h2>
+            <ul className="barras">
+              {p.opciones.map((o) => (
+                <li key={o.nombre}>
+                  <span className="barra-nombre">{o.nombre}</span>
+                  <span className="barra-valor"><strong>{porcentaje.format(o.votos / r.contados)}</strong> · {cuantos(o.votos)}</span>
+                  <span className="barra" aria-hidden="true"><span style={{ width: `${(o.votos / r.contados) * 100}%` }} /></span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {(r.abierta || r.enEspera > 0) &&
+          <button type="button" className="secundario" aria-disabled={ocupado} onClick={cargar}>{ocupado ? 'Actualizando…' : 'Actualizar'}</button>}
+        <h2>Cómo se cuentan</h2>
+        <p>Los votos se suman cifrados, de a {numero.format(r.tamanioBloque)} o más. {r.umbral} custodios tienen que ponerse de acuerdo para abrir cada total. Ningún voto se abre por separado.</p>
+      </>}
+    </Pantalla>
+  )
+}
+
+function estado(r: Datos): string {
+  const espera = `Hay ${cuantos(r.enEspera)} más esperando que los custodios abran el total.`
+  if (r.contados + r.enEspera === 0)
+    return r.abierta
+      ? `Todavía no hay resultados. Los primeros se publican al llegar a ${cuantos(r.tamanioBloque * 2)}, para que nadie pueda deducir qué votó cada persona.`
+      : `La consulta cerró con menos de ${cuantos(r.tamanioBloque)}. No publicamos el resultado porque con tan pocos se podría deducir qué votó alguien.`
+  if (r.contados === 0) return `Todavía no se abrió ningún total. Hay ${cuantos(r.enEspera)} esperando a los custodios.`
+  const base = r.abierta
+    ? `Incluye ${cuantos(r.contados)}. La consulta sigue abierta y puede haber más votos, que se publican por bloques.`
+    : r.enEspera ? `Incluye ${cuantos(r.contados)}.` : `Participaron ${numero.format(r.contados)} personas. Se contaron todos los votos.`
+  return r.enEspera ? `${base} ${espera}` : base
+}
