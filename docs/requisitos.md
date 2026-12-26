@@ -167,7 +167,7 @@ A revisar con un abogado:
 3. **Resultados (hecha, ver `apps/custodio`):** bloques, cierre y bloque final.
 4. **Administración (hecha, ver `apps/servidor/src/admin`):** alta de consultas, varias preguntas, requisitos, custodios que generan su propia clave y registro de acciones.
 5. **Desagregación (hecha, ver [el diseño](desagregacion.md)):** tablas por dimensión con protección de grupos chicos.
-6. **Piloto real ([plan propuesto](piloto.md)):** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.
+6. **Piloto real ([plan](piloto.md), ensayo listo):** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.
 
 Las entregas 1 a 5 forman la demo. Usa solo datos ficticios y muestra un aviso permanente de que es una simulación.
 

@@ -1,12 +1,14 @@
 import type { Consulta } from '@appvotar/cripto'
-import { useEffect, useState } from 'react'
-import { api, ErrorApi, type Resumen } from './api.ts'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { api, ENSAYO, ErrorApi, invitacion, type Resumen } from './api.ts'
 import { Ingreso } from './Ingreso.tsx'
-import { PanelDemo } from './PanelDemo.tsx'
 import { Resultados } from './Resultados.tsx'
 import { fecha, paraQuien, usoDeDatos } from './textos.ts'
 import { alEnviar, Boton, Campo, Error_, Pantalla, Simulacion, useAccion } from './ui.tsx'
 import { Votar } from './Votar.tsx'
+
+// En el ensayo el panel ni siquiera se incluye en la página.
+const PanelDemo = import.meta.env.MODE === 'ensayo' ? null : lazy(() => import('./PanelDemo.tsx').then((m) => ({ default: m.PanelDemo })))
 
 type Vista =
   | { t: 'inicio' }
@@ -76,6 +78,9 @@ export function App() {
         return (
           <Pantalla titulo="Tu opinión cuenta, y es secreta">
             <Error_>{error}</Error_>
+            {ENSAYO && (invitacion.leer()
+              ? <p>Este es un ensayo. Vas a votar como una persona inventada, así que no hace falta ningún dato tuyo.</p>
+              : <p className="aviso">Este es un ensayo con invitación. Para participar, abrí el enlace que te enviaron.</p>)}
             {!consultas && (error ? <Boton onClick={cargar}>Reintentar</Boton> : <p>Cargando…</p>)}
             {consultas?.map((c) => (
               <article key={c.id}>
@@ -131,14 +136,14 @@ export function App() {
       case 'resultados':
         return <Resultados id={vista.id} volver={inicio} />
       case 'panel':
-        return <PanelDemo volver={inicio} verResultados={(id) => ir({ t: 'resultados', id })} />
+        return PanelDemo && <Suspense fallback={<main><p>Cargando…</p></main>}><PanelDemo volver={inicio} verResultados={(id) => ir({ t: 'resultados', id })} /></Suspense>
     }
   }
 
   return (
     <>
       <Simulacion>
-        {vista.t !== 'panel' && <button type="button" onClick={() => ir({ t: 'panel' })}>Panel de la demo</button>}
+        {PanelDemo && vista.t !== 'panel' && <button type="button" onClick={() => ir({ t: 'panel' })}>Panel de la demo</button>}
       </Simulacion>
       <header>
         <span className="marca">AppVotar</span>

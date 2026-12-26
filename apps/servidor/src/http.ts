@@ -27,8 +27,10 @@ export async function configurar(app: FastifyInstance, maximoPorMinuto: number):
   })
 }
 
-export const crearFastify = () =>
+/** `proxies`: cuántos hay delante. Sin ese dato, detrás de uno todas las personas parecen una sola y comparten el límite. */
+export const crearFastify = (proxies = 0) =>
   Fastify({
+    trustProxy: (_direccion, salto) => salto < proxies,
     logger: false,
     bodyLimit: 256 * 1024,
     // Estricto: un dato de más se rechaza, no se descarta ni se convierte.

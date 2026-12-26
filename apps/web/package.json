@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:ensayo": "vite build --mode ensayo --outDir dist-ensayo",
     "dev": "vite",
     "tipos": "tsc --noEmit"
   },

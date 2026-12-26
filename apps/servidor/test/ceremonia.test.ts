@@ -46,6 +46,11 @@ it('genera la clave paso a paso, con el mismo código para todos', async () => {
   await c.avanzar(1, anotar)
   const fin = await c.avanzar(2, anotar)
   expect(codigos).toHaveLength(3) // cada uno compara una sola vez
+  // Volver a mirar antes de la publicación no es un error.
+  const h = await abrirHerramienta(c.archivo(1), t.pedir)
+  expect(await h.pendientes()).toEqual([])
+  expect(await h.tablas()).toBeNull()
+  h.cerrar()
   const consulta = await c.publicar()
   expect(fin).toEqual({ paso: 'lista', huella: consulta.huella })
 }, 60_000)

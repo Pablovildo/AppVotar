@@ -1,0 +1,57 @@
+# Ensayo con DNI inventados. No usar con datos reales. Ver docs/ensayo.md.
+name: appvotar-ensayo
+services:
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMINIO: ${DOMINIO:?Falta DOMINIO. Ejecutá ./preparar.sh}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificados:/data
+    depends_on: [app]
+
+  app:
+    build:
+      context: ..
+      dockerfile: despliegue/Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      ORIGEN: https://${DOMINIO}
+      BD_IDENTIDAD: postgres://identidad:${CLAVE_IDENTIDAD:?}@bd/identidad
+      BD_VOTACION: postgres://votacion:${CLAVE_VOTACION:?}@bd/votacion
+      DATOS: /datos
+      HOST: 0.0.0.0
+      PROXIES: "1"
+    volumes: [secretos:/datos]
+    depends_on:
+      bd: { condition: service_healthy }
+
+  bd:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # Los errores de la base no copian las consultas a los registros.
+    command: postgres -c log_min_error_statement=panic -c log_connections=off -c log_disconnections=off
+    environment:
+      POSTGRES_PASSWORD: ${CLAVE_BD:?}
+      CLAVE_IDENTIDAD: ${CLAVE_IDENTIDAD:?}
+      CLAVE_VOTACION: ${CLAVE_VOTACION:?}
+    volumes:
+      - ./bases.sh:/docker-entrypoint-initdb.d/bases.sh:ro
+      - base:/var/lib/postgresql/data
+    healthcheck:
+      # Por red: durante la primera preparación la base todavía no escucha ahí.
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 3s
+      retries: 30
+
+volumes:
+  base:
+  secretos:
+  certificados:

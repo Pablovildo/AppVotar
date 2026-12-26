@@ -49,7 +49,17 @@ export type Panel = {
 export type EmailSimulado = { para: string; codigo: string }
 export type Permiso = { seudonimo: string; permiso: string }
 
+/** Versión para el ensayo con personas: sin panel, con invitación y sin datos propios. Se decide al compilar. */
+export const ENSAYO = import.meta.env.MODE === 'ensayo'
+const CLAVE_INVITACION = 'invitacion'
+/** Dura lo que la pestaña. Si se pierde, alcanza con abrir otra vez el enlace. */
+export const invitacion = {
+  leer: () => sessionStorage.getItem(CLAVE_INVITACION),
+  guardar: (ficha: string) => sessionStorage.setItem(CLAVE_INVITACION, ficha),
+}
+
 export const api = {
+  invitacion: (ficha: string) => pedir<{ dni: string; email: string }>('identidad/invitacion', { invitacion: ficha }),
   consultas: () => pedir<Resumen[]>('votacion/consultas'),
   consulta: (id: string) => pedir<{ consulta: Consulta; fase: Fase }>(`votacion/consultas/${encodeURIComponent(id)}`),
   comprobantes: (id: string) =>
@@ -64,7 +74,7 @@ export const api = {
   panelNueva: () => pedir('demo/', {}),
   sesion: () => pedir<{ activa: boolean; email?: string }>('identidad/sesion'),
   salir: () => pedir('identidad/salir', {}),
-  verificar: (dni: string) => pedir<{ ficha: string; nombre: string; yaTeniaCuenta: boolean }>('identidad/verificacion', { dni }),
+  verificar: (dato: { dni: string } | { invitacion: string }) => pedir<{ ficha: string; nombre: string; yaTeniaCuenta: boolean }>('identidad/verificacion', dato),
   cuenta: (d: { ficha: string; email: string; clave: string }) => pedir<{ emailSimulado?: EmailSimulado }>('identidad/cuenta', d),
   ingreso: (d: { email: string; clave: string }) => pedir<{ ficha: string; emailSimulado?: EmailSimulado }>('identidad/ingreso', d),
   codigo: (d: { ficha: string; codigo: string }) => pedir('identidad/codigo', d),

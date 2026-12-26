@@ -6,6 +6,7 @@ Consultas ciudadanas con identidad validada y voto secreto. **Es una demo simula
 - [Cómo se protege el voto](packages/cripto/README.md)
 - [Cómo se protegen los resultados por sexo, edad y lugar](docs/desagregacion.md)
 - [Plan del piloto real](docs/piloto.md)
+- [Guía para organizar el ensayo](docs/ensayo.md) y [guía para custodios](docs/guia-custodios.md)
 
 ## Probar la demo
 
@@ -63,6 +64,7 @@ El cifrado del navegador exige HTTPS, así que no alcanza con abrir la direcció
 | `apps/servidor/src/votacion` | Votos cifrados y comprobantes. Conoce un seudónimo, no a la persona |
 | `apps/servidor/src/admin` | Administradores, alta de consultas y registro de acciones |
 | `apps/custodio` | Herramienta del custodio. Genera su clave y verifica los votos por su cuenta antes de abrir un total |
+| `despliegue` | Instalación del ensayo con contenedores, copias y restauración |
 | `packages/cripto` | Cifrado, custodios y apertura de totales |
 
 Cada servicio tiene su propia base. Lo único que pasa de uno a otro es un permiso firmado, válido por 10 minutos, con un seudónimo distinto para cada consulta.
@@ -75,6 +77,7 @@ Cada servicio tiene su propia base. Lo único que pasa de uno a otro es un permi
 | `BD_IDENTIDAD`, `BD_VOTACION` | URL de PostgreSQL. Sin ellas se usa uno embebido |
 | `ORIGEN` | Dirección pública exacta. Las passkeys solo funcionan ahí |
 | `DATOS` | Carpeta de bases embebidas y claves de la demo |
+| `PROXIES` | Ensayo: cuántos proxies hay delante. Sin este dato, todas las personas comparten el límite de intentos |
 | `BD_PRUEBAS` | URL de PostgreSQL para correr las pruebas contra una base real |
 
 ## Pruebas

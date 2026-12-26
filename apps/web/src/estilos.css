@@ -111,3 +111,4 @@ h3 { margin: 1.5rem 0 .5rem; font-size: 1.125rem; }
 .comparar h4 { margin: 0 0 .5rem; font-size: 1.125rem; }
 .comparar .barras { margin: 0; }
 .comparar .barras li { margin-bottom: .75rem; }
+input[readonly] { background: #eef2fb; }

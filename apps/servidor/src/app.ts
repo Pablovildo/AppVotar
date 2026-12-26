@@ -14,9 +14,12 @@ export async function crearApp(o: {
   votacion: Omit<OpcionesVotacion, 'pedirGrupos'>
   admin: OpcionesAdmin
   web?: string
+  proxies?: number
+  ocultarDeBuscadores?: boolean
   panel?: Omit<OpcionesPanel, 'pedirGrupos'>
 }) {
-  const app = crearFastify()
+  const app = crearFastify(o.proxies)
+  if (o.ocultarDeBuscadores) app.addHook('onSend', async (_pedido, respuesta) => void respuesta.header('x-robots-tag', 'noindex'))
   await app.register(helmet, {
     contentSecurityPolicy: {
       useDefaults: false,

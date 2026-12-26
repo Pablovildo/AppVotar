@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, ErrorApi, type EmailSimulado } from './api.ts'
+import { api, ENSAYO, ErrorApi, invitacion, type EmailSimulado } from './api.ts'
 import { alEnviar, Boton, Campo, Error_, Pantalla, useAccion } from './ui.tsx'
 
 type Etapa =
@@ -28,6 +28,7 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
   const [e, ir] = useState<Etapa>({ t: 'elegir' })
   const [dni, setDni] = useState(() => dniDePrueba(null))
   const [caso, setCaso] = useState(0)
+  const [prueba, setPrueba] = useState<{ dni: string; email: string }>()
   const { ocupado, error, ejecutar } = useAccion()
   // Un trámite vencido no se puede seguir: se vuelve al comienzo y queda el mensaje.
   const reiniciarSiVencio = (alComienzo: Etapa) => (err: unknown): never => {
@@ -40,7 +41,14 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
       return (
         <Pantalla titulo="¿Ya tenés cuenta?" volver={salir}>
           <Error_>{error}</Error_>
-          <button type="button" className="opcion-grande" onClick={() => ir({ t: 'aviso' })}>
+          <button type="button" className="opcion-grande" onClick={() => ejecutar(async () => {
+            if (ENSAYO) {
+              const ficha = invitacion.leer()
+              if (!ficha) throw new Error('Para participar del ensayo, abrí el enlace que te enviaron.')
+              setPrueba(await api.invitacion(ficha))
+            }
+            ir({ t: 'aviso' })
+          })}>
             <strong>Es mi primera vez</strong>
             <span>Validás tu identidad con el DNI y una selfie.</span>
           </button>
@@ -58,12 +66,12 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
             const r = await api.ingreso({ email: email!, clave: clave! })
             ir({ t: 'codigo', ficha: r.ficha, email: email!, simulado: r.emailSimulado, antes: { t: 'entrar' } })
           }))}>
-            <Campo nombre="email" etiqueta="Email" type="email" autoComplete="username" />
+            <Campo nombre="email" etiqueta="Email" type="email" autoComplete="username" defaultValue={prueba?.email} />
             <Campo nombre="clave" etiqueta="Contraseña" type="password" autoComplete="current-password" />
             <Error_>{error}</Error_>
             <Boton ocupado={ocupado}>Continuar</Boton>
           </form>
-          <p><button type="button" className="enlace" onClick={() => ir({ t: 'aviso' })}>
+          <p><button type="button" className="enlace" onClick={() => ir({ t: 'elegir' })}>
             Olvidé mi contraseña o ya no uso ese email
           </button></p>
         </Pantalla>
@@ -72,6 +80,7 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
     case 'aviso':
       return (
         <Pantalla titulo="Vamos a comprobar que sos vos" volver={() => ir({ t: 'elegir' })}>
+          {ENSAYO && <p className="aviso"><strong>En este ensayo no uses tu DNI.</strong> Te damos una persona inventada. El texto que sigue es el que se vería en una consulta real.</p>}
           <p>Necesitás tu DNI y la cámara del celular. Así nos aseguramos de que cada persona vote una sola vez.</p>
           <h2>Qué hacemos con tus datos</h2>
           <ul>
@@ -88,13 +97,13 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
     case 'dni':
       return (
         <Pantalla titulo="Escaneá tu DNI" paso="Paso 1 de 4" volver={() => ir({ t: 'aviso' })}>
-          <p>En esta simulación no se usa la cámara. Te damos el DNI de una persona inventada.</p>
+          <p>{ENSAYO ? 'En el ensayo no se usa la cámara. Este es el DNI de la persona inventada que te tocó.' : 'En esta simulación no se usa la cámara. Te damos el DNI de una persona inventada.'}</p>
           <div className="dni">
             <span className="dni-titulo">Documento de prueba, sin validez</span>
             <span className="dni-foto" aria-hidden="true" />
-            <span className="dni-numero">{conPuntos(dni)}</span>
+            <span className="dni-numero">{conPuntos(prueba?.dni ?? dni)}</span>
           </div>
-          <div className="campo">
+          {!ENSAYO && <div className="campo">
             <label htmlFor="caso">Qué querés probar</label>
             <select id="caso" value={caso} onChange={(ev) => {
               const i = Number(ev.target.value)
@@ -103,9 +112,9 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
             }}>
               {CASOS.map((c, i) => <option key={c.nombre} value={i}>{c.nombre}</option>)}
             </select>
-          </div>
+          </div>}
           <Boton onClick={() => ir({ t: 'selfie', dni })}>Usar este DNI</Boton>
-          <p><button type="button" className="enlace" onClick={() => setDni(dniDePrueba(CASOS[caso]!.fin))}>Darme otra persona</button></p>
+          {!ENSAYO && <p><button type="button" className="enlace" onClick={() => setDni(dniDePrueba(CASOS[caso]!.fin))}>Darme otra persona</button></p>}
         </Pantalla>
       )
 
@@ -116,7 +125,7 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
           <div className={ocupado ? 'ovalo activo' : 'ovalo'} aria-hidden="true" />
           <Error_>{error}</Error_>
           <Boton ocupado={ocupado} espera="Comparando…" onClick={() => ejecutar(async () => {
-            const r = await api.verificar(e.dni)
+            const r = await api.verificar(ENSAYO ? { invitacion: invitacion.leer() ?? '' } : { dni: e.dni })
             ir({ t: 'cuenta', ...r })
           })}>Simular selfie</Boton>
         </Pantalla>
@@ -124,15 +133,15 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
 
     case 'cuenta':
       return (
-        <Pantalla titulo={`Listo, ${e.nombre.split(' ')[0]}. Sos vos`} paso="Paso 3 de 4">
+        <Pantalla titulo={ENSAYO ? `Listo. En el ensayo sos ${e.nombre.split(' ')[0]}` : `Listo, ${e.nombre.split(' ')[0]}. Sos vos`} paso="Paso 3 de 4">
           <p>{e.yaTeniaCuenta
             ? 'Ya tenías una cuenta. Elegí con qué email y contraseña querés entrar desde ahora.'
-            : 'Elegí un email y una contraseña para volver a entrar sin repetir la validación.'}</p>
+            : ENSAYO ? 'Elegí una contraseña para volver a entrar. No uses una que tengas en otro lado.' : 'Elegí un email y una contraseña para volver a entrar sin repetir la validación.'}</p>
           <form onSubmit={alEnviar(({ email, clave }) => ejecutar(async () => {
             const r = await api.cuenta({ ficha: e.ficha, email: email!, clave: clave! }).catch(reiniciarSiVencio({ t: 'elegir' }))
             ir({ t: 'codigo', ficha: e.ficha, email: email!, simulado: r.emailSimulado, paso: 'Paso 4 de 4', antes: e })
           }))}>
-            <Campo nombre="email" etiqueta="Email" type="email" autoComplete="username" ayuda="En la simulación podés inventarlo. No se envía nada." />
+            <Campo nombre="email" etiqueta="Email" type="email" autoComplete="username" {...(prueba ? { defaultValue: prueba.email, readOnly: true, ayuda: 'Es de prueba y no se puede cambiar.' } : { ayuda: 'En la simulación podés inventarlo. No se envía nada.' })} />
             <Campo nombre="clave" etiqueta="Contraseña" type="password" autoComplete="new-password" minLength={10} maxLength={128}
               ayuda="Al menos 10 caracteres. Una frase corta funciona bien." />
             <Error_>{error}</Error_>

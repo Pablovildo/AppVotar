@@ -1,0 +1,77 @@
+# Guía para custodios
+
+Los votos se guardan cifrados. Vos tenés **una parte de la clave**: sola no sirve, y con las de otros custodios abre únicamente totales de 50 votos o más. Nadie puede ver un voto suelto.
+
+Necesitás una computadora con Windows, Mac o Linux. No hace falta saber programar.
+
+## Antes de empezar
+
+1. Instalá [Node](https://nodejs.org), versión 22 o superior.
+2. Creá una carpeta y guardá ahí el archivo `custodio.mjs` que te mandaron.
+3. Abrí una terminal en esa carpeta. En Windows: clic derecho dentro de la carpeta y **Abrir en Terminal**. En Mac: clic derecho sobre la carpeta y **Nuevo terminal en la carpeta**.
+4. Comprobá que el archivo sea el correcto. La huella tiene que ser igual a la que te dieron por teléfono, sin importar las mayúsculas.
+
+   En Windows:
+
+   ```powershell
+   Get-FileHash custodio.mjs
+   ```
+
+   En Mac o Linux:
+
+   ```bash
+   shasum -a 256 custodio.mjs
+   ```
+
+## Día 1: generar la clave
+
+Háganlo los tres custodios en la misma llamada.
+
+1. Ejecutá esto con el enlace que recibiste, entre comillas:
+
+   ```bash
+   node custodio.mjs "ENLACE" mi-clave.json
+   ```
+
+2. Leé los datos de la consulta. Si son correctos, escribí `s` y Enter.
+3. Cuando todos hayan hecho el paso anterior, ejecutá:
+
+   ```bash
+   node custodio.mjs mi-clave.json
+   ```
+
+4. Aparece un código. **Léanlo en voz alta y compárenlo completo.** Si es igual para los tres, escribí `s`. Si es distinto, escribí `n`, no sigan y avisen: alguien pudo haber cambiado una clave.
+5. Repetí el comando del paso 3 hasta que diga **Clave lista**.
+
+A la última persona que se suma el código le aparece antes. Que espere a los demás para responder.
+
+## Cuidar la clave
+
+- Se crean dos archivos: `mi-clave.json` y, después de abrir el primer bloque, `mi-clave.json.abiertos`. **Van siempre juntos.** El segundo recuerda qué abriste e impide que te engañen para aislar un voto.
+- No se los mandes a nadie, tampoco a quien organiza.
+- Hacé una copia de los dos en un pendrive **después de cada uso** y guardalo en un lugar seguro.
+- Nunca uses una copia vieja si ya abriste más bloques.
+- Si perdés los archivos, avisá enseguida. Si se pierden demasiadas claves, los resultados no se pueden recuperar.
+
+## Durante la votación y al cierre
+
+Cuando te avisen, ejecutá:
+
+```bash
+node custodio.mjs mi-clave.json
+```
+
+- Te pregunta si querés abrir cada bloque. Antes de abrirlo revisa los votos por su cuenta. Escribí `s`.
+- El total se publica cuando lo abren suficientes custodios.
+- Después del cierre puede pedirte que abras las tablas por grupo. Mirá que ningún grupo tenga menos personas que el mínimo anunciado. Vas a poder abrir un solo conjunto de tablas.
+
+## Si algo falla
+
+| Mensaje | Qué hacer |
+|---|---|
+| Los códigos no coinciden | No sigan. Avisen a todos los custodios |
+| El servidor muestra una clave que no es la tuya | No sigas. Avisá a todos los custodios |
+| Esta invitación ya se usó | Si no fuiste vos, avisá: alguien ocupó tu lugar |
+| Algún voto ya se contó en otra apertura | No insistas. Avisá a los demás custodios |
+| Esta credencial ya se está usando en otra ventana | Cerrá la otra terminal |
+| No se pudo conectar | Revisá tu conexión y repetí el comando. No se pierde nada |

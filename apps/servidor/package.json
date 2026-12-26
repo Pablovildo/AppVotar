@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "demo": "tsx src/demo.ts",
+    "ensayo": "tsx src/ensayo.ts",
     "test": "vitest run",
     "tipos": "tsc --noEmit"
   },

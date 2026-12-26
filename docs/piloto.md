@@ -1,6 +1,6 @@
 # Plan del piloto real
 
-**Estado: propuesta.** Es la entrega 6. Fuentes consultadas el 26 de diciembre de 2026.
+**Estado: en curso.** Es la entrega 6. El ensayo está listo para instalar: ver la [guía](ensayo.md). Fuentes consultadas el 26 de diciembre de 2026.
 
 ## Resumen
 
@@ -34,7 +34,7 @@ Sirve para encontrar problemas de uso antes de gastar en contratos.
 - **Primero, 5 a 8 personas** de distintas edades votan desde su celular mientras alguien mira sin ayudar. Se corrige lo que falle.
 - **Después, 120 personas** votan durante unos días, con 3 custodios reales en computadoras distintas.
 - Cada persona recibe un DNI de prueba. No se pide DNI, foto ni email reales.
-- Hace falta publicar la demo en internet con acceso por invitación, sin el panel que simula custodios.
+- Se instala con la [guía del ensayo](ensayo.md): acceso por invitación y sin el panel que simula custodios.
 
 **Se avanza si:**
 
@@ -130,9 +130,9 @@ Hoy la respuesta a la última es **sí**: el comprobante permite ver que tu voto
 
 No depende de contratos. En este orden:
 
-1. **Publicar el ensayo:** contenedores, versión sin panel, acceso por invitación y registros sin IP ni horario de votos.
+1. **Publicar el ensayo (hecho):** contenedores, versión sin panel, acceso por invitación y registros sin IP ni horario de votos.
 2. **Separar identidad y votación:** procesos, claves y usuarios de base propios, y pedidos firmados entre ellos.
-3. **Custodios:** archivo de clave protegido con frase, herramienta firmada y guía paso a paso.
+3. **Custodios:** archivo de clave protegido con frase, herramienta firmada y [guía paso a paso](guia-custodios.md) (la guía está hecha).
 4. **Administración:** dos personas para publicar o cancelar, y baja de administradores.
 5. **Registro público de votos** para detectar agregados.
 6. **Operación:** envío real de emails, límites de intentos compartidos, copias, borrado por plazo y prueba de carga.

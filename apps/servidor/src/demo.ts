@@ -1,6 +1,6 @@
 // Demo en un solo comando: identidad simulada, emails en pantalla y datos ficticios.
-import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createPublicKey } from 'node:crypto'
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crearApp } from './app.ts'
@@ -9,6 +9,7 @@ import { crearAlta, prepararAdmin } from './admin/servicio.ts'
 import { configDemo, crearConsultaSimulada } from './consulta-demo.ts'
 import { fabricaDeVotantes } from './identidad/votantes-demo.ts'
 import { Simulador } from './identidad/verificador.ts'
+import { leerSecretos } from './secretos.ts'
 
 if (process.env.NODE_ENV === 'production') throw new Error('La demo no debe usarse en producción')
 
@@ -18,17 +19,7 @@ const web = join(raiz, 'apps/web/dist')
 const guardar = (ruta: string, valor: unknown) => writeFileSync(ruta, JSON.stringify(valor), { mode: 0o600, flag: 'wx' })
 mkdirSync(join(datos, 'custodios'), { recursive: true, mode: 0o700 })
 
-// En producción estas claves van en un gestor de secretos, separadas de las bases.
-const archivo = join(datos, 'secretos.json')
-if (!existsSync(archivo))
-  guardar(archivo, {
-    dni: randomBytes(32).toString('hex'),
-    seudonimos: randomBytes(32).toString('hex'),
-    firma: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }),
-  })
-const secretos = JSON.parse(readFileSync(archivo, 'utf8'))
-const claveSeudonimos = Buffer.from(secretos.seudonimos, 'hex')
-const claveFirma = createPrivateKey(secretos.firma)
+const { claveDni, claveSeudonimos, claveFirma } = leerSecretos(join(datos, 'secretos.json'))
 
 const [bdIdentidad, bdVotacion] = await Promise.all([
   abrirBd(process.env.BD_IDENTIDAD, join(datos, 'identidad')),
@@ -66,7 +57,7 @@ const app = await crearApp({
   identidad: {
     bd: bdIdentidad,
     verificador: new Simulador(),
-    claveDni: Buffer.from(secretos.dni, 'hex'),
+    claveDni,
     claveSeudonimos,
     claveFirma,
     enviarCodigo: async () => {},

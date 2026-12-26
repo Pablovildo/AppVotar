@@ -8,6 +8,7 @@ import { esRepetido, type Bd } from '../bd.ts'
 import { Aviso, configurar, objeto, texto } from '../http.ts'
 import { firmarPermiso } from '../permisos.ts'
 import { armarTablas, plano, type Votante } from './grupos.ts'
+import { abrirInvitacion, emailDe, ESQUEMA_INVITACIONES } from './invitaciones.ts'
 import type { Persona, VerificadorIdentidad } from './verificador.ts'
 
 export type OpcionesIdentidad = {
@@ -20,6 +21,8 @@ export type OpcionesIdentidad = {
   /** Solo demo: devuelve el código en la respuesta para mostrarlo como "email simulado". */
   mostrarCodigo: boolean
   cookieSegura: boolean
+  /** Solo ensayo: la identidad sale de la invitación y no se acepta ningún dato propio. */
+  soloInvitados?: boolean
   /** Dato público de la consulta. Este servicio no accede a la base de votación. */
   leerRequisitos(consulta: string): Promise<Requisitos | null>
   maximoPorMinuto?: number
@@ -101,7 +104,7 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
   const { bd } = o
   await configurar(app, o.maximoPorMinuto ?? 60)
   await app.register(cookie)
-  await bd.ejecutar(ESQUEMA)
+  await bd.ejecutar(ESQUEMA + ESQUEMA_INVITACIONES)
   // Se compara contra esto cuando el email no existe, para tardar lo mismo.
   const claveFalsa = await hash(nuevaFicha())
 
@@ -140,14 +143,20 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
     return o.mostrarCodigo ? { emailSimulado: { para: email, codigo } } : {}
   }
 
-  app.post<{ Body: { dni: string } }>(
-    '/verificacion', { schema: { body: objeto({ dni: texto(8, { pattern: '^\\d{7,8}$' }) }) } },
+  if (o.soloInvitados)
+    app.post<{ Body: { invitacion: string } }>('/invitacion', { schema: { body: objeto({ invitacion: FICHA }) } },
+      ({ body }) => abrirInvitacion(bd, body.invitacion))
+
+  const DATO = o.soloInvitados ? { invitacion: FICHA } : { dni: texto(8, { pattern: '^\\d{7,8}$' }) }
+  app.post<{ Body: { dni: string } | { invitacion: string } }>(
+    '/verificacion', { schema: { body: objeto(DATO) } },
     async ({ body }) => {
-      const r = await o.verificador.verificar(body.dni)
+      const numero = 'invitacion' in body ? (await abrirInvitacion(bd, body.invitacion)).dni : body.dni
+      const r = await o.verificador.verificar(numero)
       if (!r.ok) throw new Aviso(422, r.motivo)
       const { nombre, ...persona } = r.persona
       const ficha = nuevaFicha()
-      const dni = hmac(o.claveDni, body.dni)
+      const dni = hmac(o.claveDni, numero)
       await bd.consultar(
         `INSERT INTO tramites (ficha_hash, dni_hmac, persona, vence) VALUES ($1, $2, $3, now() + interval '20 minutes')`,
         [sha(ficha), dni, JSON.stringify(persona)])
@@ -161,6 +170,8 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
     async ({ body }) => {
       const codigo = nuevoCodigo()
       const email = normalizar(body.email)
+      // Así nadie deja un email real por error.
+      if (o.soloInvitados && !email.endsWith(emailDe(''))) throw new Aviso(422, 'En el ensayo se usa solo el email de prueba.')
       const filas = await bd.consultar(
         `UPDATE tramites SET email = $2, clave_hash = $3, codigo_hash = $4, envios = envios + 1, intentos = 0
          WHERE ficha_hash = $1 AND dni_hmac IS NOT NULL AND envios < 3 AND vence > now() RETURNING 1`,

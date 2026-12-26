@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
 import { Custodio } from './Custodio.tsx'
+import { ENSAYO, invitacion } from './api.ts'
 import './estilos.css'
 
 // Quien vota no descarga el código de administración.
@@ -12,6 +13,11 @@ const leer = () => {
   const alta = /^#alta-admin=([\w-]+)$/.exec(hash)?.[1]
   // Los enlaces de un solo uso no quedan en la barra ni en el historial.
   if (alta) history.replaceState(null, '', '#admin')
+  const ensayo = ENSAYO && /^#ensayo=([\w-]+)$/.exec(hash)?.[1]
+  if (ensayo) {
+    invitacion.guardar(ensayo)
+    history.replaceState(null, '', location.pathname)
+  }
   if (hash.startsWith('#custodio=')) {
     history.replaceState(null, '', '#custodio')
     return { t: 'custodio', enlace: href } as const

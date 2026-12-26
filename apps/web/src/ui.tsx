@@ -1,3 +1,4 @@
+import { ENSAYO } from './api.ts'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 /** Una pantalla: título con foco (para lectores de pantalla), contenido y botón de volver. */
@@ -19,7 +20,7 @@ export function Pantalla(p: { titulo: string; paso?: string; volver?: (() => voi
 }
 
 export const Simulacion = ({ children }: { children?: ReactNode }) => (
-  <aside className="simulacion" aria-label="Aviso"><strong>Simulación.</strong> No uses datos reales. Los votos no tienen validez. {children}</aside>
+  <aside className="simulacion" aria-label="Aviso"><strong>{ENSAYO ? 'Ensayo.' : 'Simulación.'}</strong> No uses datos reales. Los votos no tienen validez. {children}</aside>
 )
 
 /** Ejecuta una acción mostrando espera y error, y evita el doble toque. */

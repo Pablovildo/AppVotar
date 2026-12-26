@@ -3,13 +3,14 @@ import { createInterface } from 'node:readline/promises'
 import { codigoCorto } from './ceremonia.ts'
 import { abrirHerramienta, leerEnlace, porHttp, sumarse } from './herramienta.ts'
 
+const COMANDO = process.argv[1]?.endsWith('custodio.mjs') ? 'node custodio.mjs' : 'npm run custodio --'
 const args = process.argv.slice(2)
 const enlace = leerEnlace(args[0] ?? '')
 const archivo = args[enlace ? 1 : 0]
 if (!archivo) {
   console.error(`Uso:
-  npm run custodio -- "<enlace de invitación>" <archivo nuevo>   Sumarse a una consulta
-  npm run custodio -- <archivo>                                  Continuar`)
+  ${COMANDO} "<enlace de invitación>" <archivo nuevo>   Sumarse a una consulta
+  ${COMANDO} <archivo>                                  Continuar`)
   process.exit(2)
 }
 // npm cambia de carpeta al ejecutar: INIT_CWD es donde estaba la persona.
@@ -53,7 +54,7 @@ try {
     } else {
       console.log(`Clave lista. Huella de la consulta: ${codigoCorto(e.huella)}`)
       const pendientes = await h.pendientes()
-      if (!pendientes.length) console.log('No hay bloques para abrir.')
+      if (!pendientes.length) console.log('Por ahora no hay bloques para abrir.')
       for (const b of pendientes) {
         if (!(await confirma(`¿Abrir el total del bloque ${b.numero}, de ${b.cantidad} votos?`))) continue
         console.log('Verificando los votos…')

@@ -142,6 +142,9 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
   // --- Custodios. La credencial da acceso a los votos cifrados; abrirlos exige además la clave.
   const custodioActual = (pedido: FastifyRequest) =>
     custodioPorFicha(bd, /^Bearer (\S{1,100})$/.exec(pedido.headers.authorization ?? '')?.[1] ?? '')
+  /** Mientras no se publique, el custodio no tiene nada para abrir. No es un error. */
+  const sinPublicar = async (pedido: FastifyRequest) =>
+    (await bd.consultar(`SELECT 1 FROM consultas WHERE id = $1 AND estado = 'claves'`, [(await custodioActual(pedido)).consultaId])).length > 0
   const conConsulta = async (pedido: FastifyRequest) => {
     const { numero, consultaId } = await custodioActual(pedido)
     const { consulta, fase } = await buscar(consultaId)
@@ -182,6 +185,7 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
   }
 
   app.get('/custodio/tablas', async (pedido) => {
+    if (await sinPublicar(pedido)) return { plan: null }
     const c = await conConsulta(pedido)
     return { plan: await planParaCustodio(bd, c.consulta, c.numero) }
   })
@@ -191,6 +195,7 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
       return { publicado: await recibirPartesDelPlan(bd, c.consulta, c.numero, pedido.body.partes) }
     })
   app.get('/custodio/bloques', async (pedido) => {
+    if (await sinPublicar(pedido)) return []
     const c = await conConsulta(pedido)
     return bloquesParaCustodio(bd, c.consulta, c.numero)
   })
