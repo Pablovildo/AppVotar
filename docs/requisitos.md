@@ -1,6 +1,6 @@
 # AppVotar: requisitos
 
-Versión 0.1, para revisión. Los puntos marcados **[Supuesto]** no los definiste vos: son propuestas a confirmar.
+Versión 0.2, aprobada. Los puntos marcados **[Supuesto]** fueron propuestos por el equipo técnico y aprobados junto con el resto.
 
 ## 1. Qué es
 
@@ -19,11 +19,11 @@ No es un sistema de voto electoral oficial. Su seguridad no debe presentarse com
 | Consultas | Varias, creadas por administradores |
 | Boleta | Una o varias preguntas; cada una con lista de opciones y voto en blanco |
 | Secreto | También frente al administrador |
-| Resultados parciales | Solo totales, por bloques de tamaño configurable |
+| Resultados parciales | Solo totales, por bloques de tamaño configurable, nunca menor a 50 |
 | Bloque final incompleto | Se suma al bloque anterior |
-| Desagregación | Solo al cierre: por sexo, edad, ciudad o provincia, una dimensión por vez |
+| Desagregación | Pública, solo al cierre: por sexo, edad, ciudad o provincia, una dimensión por vez |
 | Mínimo por grupo | Configurable, nunca menor a 50 |
-| Custodios | Configurable por consulta, mínimo 2 de 3 |
+| Custodios | Configurable por consulta: mínimo 2 de 3 y siempre más de la mitad |
 | Comprobante | Código que prueba que el voto está incluido, sin mostrar la opción |
 | Fotos | Se borran apenas termina la validación |
 | Plataforma | Web pensada para celular |
@@ -85,7 +85,7 @@ Antes de votar ve en lenguaje simple qué datos se usan y si los resultados se v
 
 ## 6. Cómo se protege el secreto
 
-**Recomendación: sumar los votos sin descifrarlos (cifrado homomórfico), en lugar de mezclarlos y abrirlos uno por uno.** Es un cambio respecto de la opción "cifrado y mezclado" que elegiste, motivado por la desagregación. Para desagregar después de mezclar, cada voto tendría que viajar con sexo, edad y ciudad; al abrirlo, esos datos podrían identificar a la persona.
+**Los votos se suman sin descifrarlos (cifrado homomórfico), en lugar de mezclarlos y abrirlos uno por uno.** Para desagregar después de mezclar, cada voto tendría que viajar con sexo, edad y ciudad; al abrirlo, esos datos podrían identificar a la persona.
 
 Funciona así:
 
@@ -103,6 +103,12 @@ Funciona así:
 | Suficientes custodios coludidos, con acceso a la base | Podrían descifrar votos |
 
 El último caso no se puede eliminar por completo. Por eso importan la independencia y la cantidad de custodios.
+
+### Reglas que surgieron de la prueba técnica
+
+- **El umbral debe ser más de la mitad de los custodios.** Con 2 de 5, dos custodios podrían abrir un bloque y otros dos el mismo bloque más un voto. La resta revelaría ese voto. Con mayoría, siempre hay alguien en común que se niega.
+- **Un custodio no abre dos conjuntos que se superpongan.** Por la misma razón, debe recordar para siempre qué votos ya contó.
+- **La desagregación necesita un diseño propio.** Sus grupos se superponen con los bloques ya publicados, así que choca con la regla anterior. Hay que fijar los grupos de cada voto al emitirlo, publicar un compromiso con ellos y que el custodio revise el plan completo de tablas antes de abrir ninguna.
 
 ### Límites que hay que comunicar
 
@@ -140,7 +146,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 - **Aplicación:** TypeScript, React como web instalable y API en Node.js.
 - **Datos:** PostgreSQL, con bases separadas para identidad y votación.
 - **Despliegue:** contenedores, para poder elegir nube o centro de datos local.
-- **Criptografía:** evaluar primero ElectionGuard y Belenios, que ya resuelven suma cifrada, custodios y comprobantes. Es el mayor riesgo técnico, así que se prueba al inicio.
+- **Criptografía:** `threshold-elgamal` sobre `@noble/curves` para la demo, encapsulada en `packages/cripto`. No está auditada. No encontramos en npm un ElectionGuard vigente ni un Belenios utilizable. Antes del piloto hay que auditar esta solución o reemplazarla por una de esas dos.
 
 ## 10. Legal, antes de usar datos reales
 
@@ -153,7 +159,7 @@ A revisar con un abogado:
 
 ## 11. Entregas
 
-1. **Prueba técnica:** cifrar, sumar y abrir un bloque con 2 de 3 custodios.
+1. **Prueba técnica (hecha, ver `packages/cripto`):** cifrar, sumar y abrir un bloque con 2 de 3 custodios.
 2. **Votar:** identidad simulada, cuenta, una pregunta, voto único y comprobante.
 3. **Resultados:** bloques, cierre y bloque final.
 4. **Administración:** alta de consultas, varias preguntas, requisitos y custodios.
@@ -171,9 +177,9 @@ Las entregas 1 a 5 forman la demo. Usa solo datos ficticios y muestra un aviso p
 - La herramienta del custodio se niega a abrir una suma con menos votos que el mínimo.
 - Un grupo de 49 votos no aparece ni puede calcularse por diferencia.
 
-## 12. A confirmar
+## 12. Decisiones confirmadas
 
-1. ¿Aceptás la suma cifrada en lugar de la mezcla? (sección 6)
-2. ¿Qué tamaño mínimo de bloque se permite? Propuesta: 50, igual que los grupos. Implica que una consulta con menos de 50 votos no publica resultados.
-3. ¿El resultado desagregado es público o solo para el administrador? Propuesta: público.
-4. ¿Los supuestos marcados están bien?
+1. Suma cifrada en lugar de mezcla.
+2. Bloque mínimo de 50 votos. Una consulta con menos no publica resultados.
+3. Resultados desagregados públicos.
+4. Supuestos marcados en este documento.

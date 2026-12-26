@@ -1,0 +1,5 @@
+export * from './apertura.ts'
+export * from './bloques.ts'
+export * from './claves.ts'
+export * from './consulta.ts'
+export * from './voto.ts'
