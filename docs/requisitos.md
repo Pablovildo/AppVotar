@@ -166,7 +166,7 @@ A revisar con un abogado:
 2. **Votar (hecha, ver `apps/`):** identidad simulada, cuenta, una pregunta, voto único y comprobante.
 3. **Resultados (hecha, ver `apps/custodio`):** bloques, cierre y bloque final.
 4. **Administración (hecha, ver `apps/servidor/src/admin`):** alta de consultas, varias preguntas, requisitos, custodios que generan su propia clave y registro de acciones. El mínimo por grupo y las dimensiones se configuran en la entrega 5.
-5. **Desagregación:** tablas por dimensión con protección de grupos chicos.
+5. **Desagregación:** tablas por dimensión con protección de grupos chicos ([diseño propuesto](desagregacion.md)).
 6. **Piloto real:** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.
 
 Las entregas 1 a 5 forman la demo. Usa solo datos ficticios y muestra un aviso permanente de que es una simulación.
