@@ -8,6 +8,9 @@ export type Pregunta = { readonly id: string; readonly texto: string; readonly o
 
 export type ConfigConsulta = {
   readonly id: string
+  readonly titulo: string
+  readonly descripcion: string
+  readonly organizador: string
   readonly preguntas: readonly Pregunta[]
   readonly tamanioBloque: number
   readonly custodios: number

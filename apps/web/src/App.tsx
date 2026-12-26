@@ -1,0 +1,163 @@
+import type { Consulta } from '@appvotar/cripto'
+import { useEffect, useState } from 'react'
+import { api, ErrorApi, type Resumen } from './api.ts'
+import { Ingreso } from './Ingreso.tsx'
+import { alEnviar, Boton, Campo, Error_, Pantalla, useAccion } from './ui.tsx'
+import { Votar } from './Votar.tsx'
+
+type Vista =
+  | { t: 'inicio' }
+  | { t: 'ingreso'; id: string }
+  | { t: 'votar'; consulta: Consulta }
+  | { t: 'comprobante'; id: string; codigo: string; yaHabiaVotado: boolean }
+  | { t: 'buscar'; id: string }
+
+export function App() {
+  const [vista, setVista] = useState<Vista>({ t: 'inicio' })
+  const [consultas, setConsultas] = useState<Resumen[]>()
+  const [email, setEmail] = useState<string>()
+  const { ocupado, error, ejecutar } = useAccion()
+
+  // El botón "atrás" del celular vuelve al inicio en lugar de salir de la aplicación.
+  // En el historial no se guarda ningún dato de la votación.
+  useEffect(() => {
+    const atras = () => setVista({ t: 'inicio' })
+    window.addEventListener('popstate', atras)
+    return () => window.removeEventListener('popstate', atras)
+  }, [])
+  const ir = (v: Vista) => {
+    if (v.t !== 'inicio' && !history.state?.dentro) history.pushState({ dentro: true }, '')
+    setVista(v)
+  }
+  const inicio = () => (history.state?.dentro ? history.back() : setVista({ t: 'inicio' }))
+
+  const cargar = () => ejecutar(async () => {
+    const [lista, sesion] = await Promise.all([api.consultas(), api.sesion()])
+    setConsultas(lista)
+    setEmail(sesion.email)
+  })
+  useEffect(() => void cargar(), [])
+
+  /** Con sesión: muestra el comprobante si ya votó, o la boleta si todavía no. */
+  const participar = async (id: string) => {
+    try {
+      const { permiso } = await api.permiso(id)
+      const { comprobante } = await api.estado(permiso)
+      if (comprobante) return ir({ t: 'comprobante', id, codigo: comprobante, yaHabiaVotado: true })
+      ir({ t: 'votar', consulta: (await api.consulta(id)).consulta })
+    } catch (e) {
+      if (!(e instanceof ErrorApi) || e.codigo !== 'sin-sesion') throw e
+      setEmail(undefined)
+      ir({ t: 'ingreso', id })
+    }
+  }
+  const salir = () => ejecutar(async () => {
+    await api.salir()
+    setEmail(undefined)
+    inicio()
+  })
+
+  const contenido = () => {
+    switch (vista.t) {
+      case 'inicio':
+        return (
+          <Pantalla titulo="Tu opinión cuenta, y es secreta">
+            <Error_>{error}</Error_>
+            {!consultas && (error ? <Boton onClick={cargar}>Reintentar</Boton> : <p>Cargando…</p>)}
+            {consultas?.map((c) => (
+              <article key={c.id}>
+                <h2>{c.titulo}</h2>
+                <p>{c.descripcion}</p>
+                <p className="ayuda">Organiza: {c.organizador}</p>
+                {c.abierta
+                  ? <Boton ocupado={ocupado} onClick={() => ejecutar(() => participar(c.id))}>Participar</Boton>
+                  : <p><strong>Esta consulta ya cerró.</strong></p>}
+                <p><button type="button" className="enlace" onClick={() => ir({ t: 'buscar', id: c.id })}>Verificar un comprobante</button></p>
+              </article>
+            ))}
+            {consultas?.length === 0 && <p>No hay consultas por ahora.</p>}
+            <p className="ayuda">Las consultas son informativas. No son una elección oficial.</p>
+          </Pantalla>
+        )
+      case 'ingreso':
+        return <Ingreso salir={inicio} listo={async () => {
+          setEmail((await api.sesion()).email)
+          try {
+            await participar(vista.id)
+          } catch (e) {
+            // Ya hay sesión: el motivo (por ejemplo, la edad) se muestra en el inicio.
+            inicio()
+            void ejecutar(() => Promise.reject(e))
+          }
+        }} />
+      case 'votar': {
+        const { id } = vista.consulta.config
+        return <Votar consulta={vista.consulta} salir={inicio} sinSesion={() => ir({ t: 'ingreso', id })}
+          listo={(codigo, yaHabiaVotado) => ir({ t: 'comprobante', id, codigo, yaHabiaVotado })} />
+      }
+      case 'comprobante':
+        return (
+          <Pantalla titulo={vista.yaHabiaVotado ? 'Ya votaste en esta consulta' : 'Tu voto quedó registrado'}>
+            <p>Este es tu comprobante. Sirve para verificar que tu voto está incluido.</p>
+            <p className="comprobante" data-testid="comprobante">{vista.codigo}</p>
+            <Copiar texto={vista.codigo} />
+            <p>No muestra qué elegiste, para que nadie pueda pedirte una prueba de tu voto.</p>
+            <p>Va a aparecer en la lista pública cuando se completen los bloques de votos. Publicar de a muchos protege tu identidad.</p>
+            <Boton ocupado={ocupado} onClick={salir}>Terminar y cerrar sesión</Boton>
+            <p><button type="button" className="enlace" onClick={inicio}>Volver al inicio</button></p>
+          </Pantalla>
+        )
+      case 'buscar':
+        return <Buscar id={vista.id} volver={inicio} />
+    }
+  }
+
+  return (
+    <>
+      <aside className="simulacion" aria-label="Aviso"><strong>Simulación.</strong> No uses datos reales. Los votos no tienen validez.</aside>
+      <header>
+        <span className="marca">AppVotar</span>
+        {email && <button type="button" onClick={salir}>Cerrar sesión</button>}
+      </header>
+      {contenido()}
+    </>
+  )
+}
+
+function Copiar({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState('')
+  return (
+    <p>
+      <button type="button" className="secundario" onClick={() =>
+        navigator.clipboard.writeText(texto).then(() => setCopiado('Copiado'), () => setCopiado('No se pudo copiar. Anotalo o sacá una captura.'))}>
+        Copiar comprobante
+      </button>{' '}
+      <span role="status">{copiado}</span>
+    </p>
+  )
+}
+
+function Buscar({ id, volver }: { id: string; volver: () => void }) {
+  const { ocupado, error, ejecutar } = useAccion()
+  const [resultado, setResultado] = useState<{ esta: boolean; publicados: number }>()
+  return (
+    <Pantalla titulo="Verificá un comprobante" volver={volver}>
+      <p>Buscamos el código en este dispositivo, sin enviarlo.</p>
+      <form onSubmit={alEnviar(({ codigo }) => ejecutar(async () => {
+        setResultado(undefined)
+        const limpio = (s: string) => s.toUpperCase().replace(/[^0-9A-F]/g, '')
+        const { comprobantes } = await api.comprobantes(id)
+        setResultado({ esta: comprobantes.some((c) => limpio(c) === limpio(codigo!)), publicados: comprobantes.length })
+      }))}>
+        <Campo nombre="codigo" etiqueta="Código del comprobante" autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+        <Error_>{error}</Error_>
+        <Boton ocupado={ocupado}>Buscar</Boton>
+      </form>
+      <div role="status">
+        {resultado && (resultado.esta
+          ? <p className="bien"><strong>El voto está incluido</strong> en la lista pública.</p>
+          : <p className="aviso"><strong>Todavía no figura.</strong> Hay {resultado.publicados} comprobantes publicados. Si votaste hace poco, puede faltar que se complete el bloque. Si no, revisá que el código esté bien escrito.</p>)}
+      </div>
+    </Pantalla>
+  )
+}

@@ -160,7 +160,7 @@ A revisar con un abogado:
 ## 11. Entregas
 
 1. **Prueba técnica (hecha, ver `packages/cripto`):** cifrar, sumar y abrir un bloque con 2 de 3 custodios.
-2. **Votar:** identidad simulada, cuenta, una pregunta, voto único y comprobante.
+2. **Votar (hecha, ver `apps/`):** identidad simulada, cuenta, una pregunta, voto único y comprobante.
 3. **Resultados:** bloques, cierre y bloque final.
 4. **Administración:** alta de consultas, varias preguntas, requisitos y custodios.
 5. **Desagregación:** tablas por dimensión con protección de grupos chicos.

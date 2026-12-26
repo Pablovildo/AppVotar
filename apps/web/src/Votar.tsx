@@ -1,0 +1,72 @@
+import { cifrarVoto, verificarConsulta, type Consulta, type Voto } from '@appvotar/cripto'
+import { useRef, useState } from 'react'
+import { api, ErrorApi, SinConexion } from './api.ts'
+import { alEnviar, Boton, Error_, Pantalla, useAccion } from './ui.tsx'
+
+type Props = { consulta: Consulta; listo: (comprobante: string, yaHabiaVotado: boolean) => void; salir: () => void; sinSesion: () => void }
+
+export function Votar({ consulta, listo, salir, sinSesion }: Props) {
+  const { preguntas } = consulta.config
+  const [n, setN] = useState(0)
+  const [elecciones, setElecciones] = useState<Record<string, string>>({})
+  const [duda, setDuda] = useState(false)
+  const { ocupado, error, ejecutar } = useAccion()
+  // Una vez enviado, el voto cifrado se conserva: reintentar manda exactamente el mismo.
+  const cifrado = useRef<Voto>(null)
+  const pregunta = preguntas[n]
+
+  const enviar = () => ejecutar(async () => {
+    try {
+      const { seudonimo, permiso } = await api.permiso(consulta.config.id)
+      if (cifrado.current?.id !== seudonimo) {
+        await verificarConsulta(consulta)
+        cifrado.current = await cifrarVoto(consulta, seudonimo, elecciones)
+      }
+      const r = await api.votar(permiso, cifrado.current)
+      listo(r.comprobante, false)
+    } catch (e) {
+      if (e instanceof ErrorApi && e.codigo === 'sin-sesion') return sinSesion()
+      if (e instanceof ErrorApi && e.codigo === 'ya-voto') {
+        const { permiso } = await api.permiso(consulta.config.id)
+        const { comprobante } = await api.estado(permiso)
+        if (comprobante) return listo(comprobante, true)
+      }
+      setDuda(e instanceof SinConexion && cifrado.current !== null)
+      throw e instanceof SinConexion && cifrado.current
+        ? new Error('Se cortó la conexión y no sabemos si tu voto llegó. Tocá "Reintentar": aunque haya llegado, se cuenta una sola vez.')
+        : e
+    }
+  })
+
+  if (pregunta)
+    return (
+      <Pantalla key={pregunta.id} titulo={pregunta.texto} volver={() => (n ? setN(n - 1) : salir())}
+        {...(preguntas.length > 1 && { paso: `Pregunta ${n + 1} de ${preguntas.length}` })}>
+        <form onSubmit={alEnviar(() => setN(n + 1))}>
+          <fieldset>
+            <legend>Elegí una opción</legend>
+            {pregunta.opciones.map((o) => (
+              <label key={o} className="opcion">
+                <input type="radio" name="opcion" required value={o} checked={elecciones[pregunta.id] === o}
+                  onChange={() => setElecciones({ ...elecciones, [pregunta.id]: o })} />
+                <span>{o}</span>
+              </label>
+            ))}
+          </fieldset>
+          <Boton>Continuar</Boton>
+        </form>
+      </Pantalla>
+    )
+
+  return (
+    // Después de un envío incierto no se puede volver a cambiar la elección.
+    <Pantalla titulo="Revisá tu voto" volver={duda || ocupado ? undefined : () => { cifrado.current = null; setN(preguntas.length - 1) }}>
+      <dl>
+        {preguntas.map((p) => <div key={p.id}><dt>{p.texto}</dt><dd>{elecciones[p.id]}</dd></div>)}
+      </dl>
+      <p><strong>Una vez que votes, no vas a poder cambiarlo.</strong> Tu voto se cifra en este dispositivo antes de salir.</p>
+      <Error_>{error}</Error_>
+      <Boton ocupado={ocupado} espera="Cifrando y enviando…" onClick={enviar}>{duda ? 'Reintentar' : 'Votar'}</Boton>
+    </Pantalla>
+  )
+}

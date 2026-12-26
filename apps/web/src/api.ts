@@ -1,0 +1,50 @@
+import type { Consulta, Voto } from '@appvotar/cripto'
+
+/** El servidor respondió que no. El mensaje se puede mostrar tal cual. */
+export class ErrorApi extends Error {
+  constructor(mensaje: string, readonly codigo?: string) {
+    super(mensaje)
+  }
+}
+/** No sabemos si el pedido llegó. */
+export class SinConexion extends Error {
+  constructor() {
+    super('No pudimos conectarnos. Revisá tu conexión y probá de nuevo.')
+  }
+}
+
+async function pedir<T>(ruta: string, cuerpo?: object): Promise<T> {
+  let r: Response
+  let datos: any
+  try {
+    r = await fetch(`/api/${ruta}`, {
+      ...(cuerpo && { method: 'POST', body: JSON.stringify(cuerpo), headers: { 'content-type': 'application/json' } }),
+      signal: AbortSignal.timeout(20_000),
+    })
+    datos = await r.json()
+  } catch {
+    throw new SinConexion()
+  }
+  if (!r.ok) throw new ErrorApi(datos.mensaje ?? 'Tuvimos un problema. Probá de nuevo.', datos.codigo)
+  return datos
+}
+
+export type Resumen = { id: string; titulo: string; descripcion: string; organizador: string; abierta: boolean }
+export type EmailSimulado = { para: string; codigo: string }
+export type Permiso = { seudonimo: string; permiso: string }
+
+export const api = {
+  consultas: () => pedir<Resumen[]>('votacion/consultas'),
+  consulta: (id: string) => pedir<{ consulta: Consulta; abierta: boolean }>(`votacion/consultas/${encodeURIComponent(id)}`),
+  comprobantes: (id: string) =>
+    pedir<{ tamanioBloque: number; comprobantes: string[] }>(`votacion/consultas/${encodeURIComponent(id)}/comprobantes`),
+  sesion: () => pedir<{ activa: boolean; email?: string }>('identidad/sesion'),
+  salir: () => pedir('identidad/salir', {}),
+  verificar: (dni: string) => pedir<{ ficha: string; nombre: string; yaTeniaCuenta: boolean }>('identidad/verificacion', { dni }),
+  cuenta: (d: { ficha: string; email: string; clave: string }) => pedir<{ emailSimulado?: EmailSimulado }>('identidad/cuenta', d),
+  ingreso: (d: { email: string; clave: string }) => pedir<{ ficha: string; emailSimulado?: EmailSimulado }>('identidad/ingreso', d),
+  codigo: (d: { ficha: string; codigo: string }) => pedir('identidad/codigo', d),
+  permiso: (consulta: string) => pedir<Permiso>('identidad/permiso', { consulta }),
+  estado: (permiso: string) => pedir<{ comprobante: string | null }>('votacion/estado', { permiso }),
+  votar: (permiso: string, voto: Voto) => pedir<{ comprobante: string }>('votacion/votos', { permiso, voto }),
+}

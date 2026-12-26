@@ -2,9 +2,10 @@
   "name": "appvotar",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*"],
+  "workspaces": ["packages/*", "apps/*"],
   "engines": { "node": ">=22" },
   "scripts": {
+    "demo": "npm run build -w apps/web && npm run demo -w apps/servidor",
     "test": "npm test --workspaces --if-present",
     "tipos": "npm run tipos --workspaces --if-present"
   }
