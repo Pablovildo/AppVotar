@@ -84,6 +84,7 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
       return (
         <Pantalla titulo="Vamos a comprobar que sos vos" volver={() => ir({ t: 'elegir' })}>
           {ENSAYO && <p className="aviso"><strong>En este ensayo no uses tu DNI.</strong> Te damos una persona inventada. El texto que sigue es el que se vería en una consulta real.</p>}
+          {!ENSAYO && <p className="aviso"><strong>Esto es una simulación: no uses tu DNI ni tu email.</strong> Los custodios también son simulados, así que quien opera la demo podría leer los votos. El texto que sigue es el que se vería en una consulta real.</p>}
           <p>Necesitás tu DNI y la cámara del celular. Así nos aseguramos de que cada persona vote una sola vez.</p>
           <h2>Qué hacemos con tus datos</h2>
           <ul>

@@ -1,4 +1,4 @@
-import { createPrivateKey, generateKeyPairSync, randomBytes } from 'node:crypto'
+import { createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const nuevaFirma = () => generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' })
@@ -22,5 +22,17 @@ export function leerSecretos(archivo: string) {
     claveDni: Buffer.from(s.dni, 'hex'),
     claveSeudonimos: Buffer.from(s.seudonimos, 'hex'),
     claveFirma: createPrivateKey(s.firma),
+  }
+}
+
+/** Demo pública: el servidor gratuito no conserva archivos, así que todas las claves salen de una sola, que va en una variable. */
+export function derivarSecretos(maestra: string) {
+  if (maestra.length < 32) throw new Error('CLAVE_MAESTRA tiene que tener al menos 32 caracteres al azar')
+  const derivar = (uso: string) => Buffer.from(hkdfSync('sha256', maestra, '', `appvotar-demo:${uso}`, 32))
+  const PKCS8_ED25519 = Buffer.from('302e020100300506032b657004220420', 'hex')
+  return {
+    claveDni: derivar('dni'),
+    claveSeudonimos: derivar('seudonimos'),
+    claveFirma: createPrivateKey({ key: Buffer.concat([PKCS8_ED25519, derivar('firma')]), format: 'der', type: 'pkcs8' }),
   }
 }

@@ -12,13 +12,14 @@ export interface Bd {
   cerrar(): Promise<void>
 }
 
-/** PostgreSQL real si hay URL; si no, uno embebido en `carpeta` (o en memoria). */
-export async function abrirBd(url?: string, carpeta?: string): Promise<Bd> {
+/** PostgreSQL real si hay URL; si no, uno embebido en `carpeta` (o en memoria). `esquema`: para que dos servicios compartan una base sin mezclar tablas. */
+export async function abrirBd(url?: string, carpeta?: string, esquema?: string): Promise<Bd> {
   if (url) {
-    const pool = new pg.Pool({ connectionString: url })
+    const pool = new pg.Pool({ connectionString: url, ...(esquema && { options: `-c search_path=${esquema}` }) })
     // Sin esto, un reinicio de la base termina también este proceso. El próximo pedido abre otra conexión.
     const cortada = (e: Error & { code?: string }) => console.error('Se cortó una conexión con la base', e.code ?? '')
     pool.on('error', cortada)
+    if (esquema) await pool.query(`CREATE SCHEMA IF NOT EXISTS ${esquema}`)
     return {
       consultar: async (sql, p) => (await pool.query(sql, p)).rows,
       ejecutar: async (sql) => void (await pool.query(sql)),

@@ -99,7 +99,7 @@ export function PanelDemo({ volver, verResultados }: { volver: () => void; verRe
         <p>Es un atajo de la demo: una consulta real solo cierra en su fecha. El último bloque absorbe a los votos sueltos.</p>
         {accion('Cerrar la consulta', () => api.panelCerrar(p.id).then(() => 'La consulta cerró.'))}
       </section>}
-      {p?.estado !== 'claves' && p?.fase !== 'abierta' && !ocupado && <section>
+      {(p || !error) && p?.estado !== 'claves' && p?.fase !== 'abierta' && !ocupado && <section>
         <h2>Empezar otra</h2>
         <p>Crea una consulta de ejemplo ya publicada. Para armar la tuya, usá la administración.</p>
         <button type="button" className="secundario" onClick={() => hacer(async () => {

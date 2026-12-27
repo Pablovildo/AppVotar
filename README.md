@@ -6,6 +6,7 @@ Consultas ciudadanas con identidad validada y voto secreto. **Es una demo simula
 - **[Cómo se protege el secreto del voto](docs/anonimato.md)**: cómo funciona y cómo auditarlo
 - [Detalle de la criptografía](packages/cripto/README.md)
 - [Cómo se protegen los resultados por sexo, edad y lugar](docs/desagregacion.md)
+- **[Publicar la demo gratis, en un solo servidor](docs/demo-publica.md)**
 - [Plan del piloto real](docs/piloto.md)
 - [Guía para organizar el ensayo](docs/ensayo.md) y [guía para custodios](docs/guia-custodios.md)
 
@@ -54,7 +55,7 @@ npm run custodio -- mi-clave.json
 
 ### Desde el celular
 
-El cifrado del navegador exige HTTPS, así que no alcanza con abrir la dirección IP de tu computadora. Podés usar GitHub Codespaces: en el repositorio, **Code > Codespaces**, ejecutá `npm run demo` y abrí la dirección del puerto 8080.
+El cifrado del navegador exige HTTPS, así que no alcanza con abrir la dirección IP de tu computadora. Podés [publicar la demo gratis](docs/demo-publica.md) o usar GitHub Codespaces: en el repositorio, **Code > Codespaces**, ejecutá `npm run demo` y abrí la dirección del puerto 8080.
 
 ## Estructura
 
@@ -79,10 +80,11 @@ En la demo los dos servicios corren juntos. En el [ensayo](docs/ensayo.md) van e
 | `ORIGEN` | Demo: dirección pública exacta. Las passkeys solo funcionan ahí |
 | `ROL` | Ensayo: `identidad` o `votacion` |
 | `ORIGEN_IDENTIDAD`, `ORIGEN_VOTACION`, `ORIGEN_PAGINA` | Ensayo: direcciones públicas de los servicios y de la página |
-| `BD` | Ensayo: URL de PostgreSQL de ese servicio |
+| `BD` | Ensayo: URL de PostgreSQL de ese servicio. Demo pública: la única base |
+| `CLAVE_MAESTRA` | Demo pública: de ella salen todas las claves del servidor |
 | `VITE_IDENTIDAD`, `VITE_VOTACION` | Al compilar la página: direcciones de los servicios, si son otras |
 | `DATOS` | Carpeta de claves y, en la demo, de bases embebidas |
-| `PROXIES` | Ensayo: cuántos proxies hay delante. Sin este dato, todas las personas comparten el límite de intentos |
+| `PROXIES` | Ensayo y demo pública: cuántos proxies hay delante. Sin este dato, todas las personas comparten el límite de intentos |
 | `BD_PRUEBAS` | URL de PostgreSQL para correr las pruebas contra una base real |
 | `VERIFICADOR` | Con `referencia`, verifica con el programa más lento. Ver [los dos verificadores](packages/cripto/README.md#dos-verificadores) |
 

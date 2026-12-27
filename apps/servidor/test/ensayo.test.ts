@@ -76,7 +76,7 @@ describe('ensayo con invitación', () => {
   })
 
   it('no tiene panel y pide a los buscadores que no la muestren', async () => {
-    expect((await app.inject('/api/demo/')).statusCode).toBe(404)
+    expect((await app.inject('/api/admin/demo/')).statusCode).toBe(404)
     expect((await app.inject('/api/votacion/consultas')).headers['x-robots-tag']).toBe('noindex')
   })
 })

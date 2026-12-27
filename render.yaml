@@ -1,0 +1,20 @@
+# Demo pública gratuita, en un solo servidor. Ver docs/demo-publica.md.
+services:
+  - type: web
+    name: appvotar-demo
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./despliegue/Dockerfile.demo
+    dockerContext: .
+    healthCheckPath: /
+    autoDeploy: false
+    envVars:
+      - key: BD # Dirección de la base en Neon. Se pide al instalar.
+        sync: false
+      - key: CLAVE_MAESTRA
+        generateValue: true
+      - key: PORT
+        value: "10000"
+      - key: PROXIES
+        value: "1"

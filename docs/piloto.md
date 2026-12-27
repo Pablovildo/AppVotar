@@ -27,6 +27,10 @@ No pudimos abrir los sitios oficiales desde el entorno de trabajo. Leímos extra
 | Encuestas electorales | Quien publica encuestas en campaña debe [inscribirse](https://www.electoral.gob.ar/nuevo/paginas/cne/empresas.php), y hay una veda previa a la elección | Es otro motivo para evitar temas políticos: 2027 es año electoral |
 | Criptografía | [Un trabajo de 2024](https://eprint.iacr.org/2024/915) advierte que una referencia muy usada para repartir claves entre custodios es insegura | No sabemos si nos afecta. Es la primera pregunta para la auditoría |
 
+## Antes: demo pública
+
+Para buscar interesados y financiamiento alcanza con la [demo gratuita en un solo servidor](demo-publica.md). Las pruebas de uso con 5 a 8 personas también se pueden hacer ahí. El ensayo de 120 personas necesita los tres servidores.
+
 ## Paso 1: ensayo con personas
 
 Sirve para encontrar problemas de uso antes de gastar en contratos.

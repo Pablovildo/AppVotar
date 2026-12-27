@@ -108,6 +108,18 @@ export async function crearAlta(bd: Pick<Bd, 'consultar'>, origen: string): Prom
   return `${origen}/#alta-admin=${ficha}`
 }
 
+/** Quien tiene la sesión de administrador abierta. */
+export async function administradorActual(bd: Pick<Bd, 'consultar'>, pedido: FastifyRequest): Promise<{ id: string; nombre: string }> {
+  const ficha = pedido.cookies[COOKIE]
+  const [a] = ficha
+    ? await bd.consultar(
+        'SELECT a.id, a.nombre FROM sesiones_admin s JOIN administradores a ON a.id = s.admin_id WHERE s.ficha_hash = $1 AND s.vence > now()',
+        [sha(ficha)])
+    : []
+  if (!a) throw new Aviso(401, 'Tu sesión terminó. Volvé a ingresar.', 'sin-sesion')
+  return a as { id: string; nombre: string }
+}
+
 export async function servicioAdmin(app: FastifyInstance, o: OpcionesAdmin): Promise<void> {
   const { bd } = o
   const rpID = new URL(o.origen).hostname
@@ -120,16 +132,7 @@ export async function servicioAdmin(app: FastifyInstance, o: OpcionesAdmin): Pro
   })().catch(() => {}), 10 * 60_000).unref()
   app.addHook('onClose', async () => clearInterval(reloj))
 
-  const actual = async (pedido: FastifyRequest): Promise<{ id: string; nombre: string }> => {
-    const ficha = pedido.cookies[COOKIE]
-    const [a] = ficha
-      ? await bd.consultar(
-          'SELECT a.id, a.nombre FROM sesiones_admin s JOIN administradores a ON a.id = s.admin_id WHERE s.ficha_hash = $1 AND s.vence > now()',
-          [sha(ficha)])
-      : []
-    if (!a) throw new Aviso(401, 'Tu sesión terminó. Volvé a ingresar.', 'sin-sesion')
-    return a as { id: string; nombre: string }
-  }
+  const actual = (pedido: FastifyRequest) => administradorActual(bd, pedido)
   const abrirSesion = async (q: Pick<Bd, 'consultar'>, respuesta: FastifyReply, adminId: string) => {
     const ficha = nuevaFicha()
     await q.consultar(`INSERT INTO sesiones_admin (ficha_hash, admin_id, vence) VALUES ($1, $2, now() + interval '1 hour')`, [sha(ficha), adminId])

@@ -95,6 +95,6 @@ export async function crearApp(o: Comunes & ConPagina & {
       void respuesta.header('cache-control', /[\\/]assets[\\/]/.test(ruta) ? 'public, max-age=31536000, immutable' : 'no-cache'),
     cacheControl: false,
   })
-  if (o.panel) await app.register(async (s) => panelDemo(s, { ...o.panel!, ...pedidos }), { prefix: '/api/demo' })
+  if (o.panel) await app.register(async (s) => panelDemo(s, { ...o.panel!, ...pedidos }), { prefix: '/api/admin/demo' })
   return app
 }

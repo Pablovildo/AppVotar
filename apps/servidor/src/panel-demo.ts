@@ -2,7 +2,9 @@
 // Se registra únicamente desde demo.ts.
 import { cifrarVoto, firmarVoto, nuevaClaveDeFirma, type Consulta } from '@appvotar/cripto'
 import { abrirHerramienta } from '@appvotar/custodio'
+import cookie from '@fastify/cookie'
 import type { FastifyInstance } from 'fastify'
+import { administradorActual } from './admin/servicio.ts'
 import type { Bd } from './bd.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { inscribirSimulado, pedirInterno, simularCustodios } from './consulta-demo.ts'
@@ -23,11 +25,23 @@ export type OpcionesPanel = {
   pedirGrupos: PedirGrupos
   pedirRegistro: PedirRegistro
   servidor?: string
+  /** En internet, solo lo usa quien administra. En una computadora propia no hace falta. */
+  soloAdministradores?: boolean
+  /** Después de cada acción: los custodios simulados cambiaron sus archivos. */
+  alTerminar?(): Promise<void>
 }
 
 export async function panelDemo(app: FastifyInstance, o: OpcionesPanel): Promise<void> {
   const { bd } = o
   await configurar(app, 120)
+  if (o.soloAdministradores) {
+    await app.register(cookie)
+    app.addHook('onRequest', async (pedido) => {
+      await administradorActual(bd, pedido).catch(() => {
+        throw new Aviso(401, 'Este panel es de quien administra la demo. Entrá primero desde "Administrar consultas", al pie del inicio.', 'sin-sesion')
+      })
+    })
+  }
   const pedir = pedirInterno(app)
   let ocupado = false
   const deAUno = async <T>(f: () => Promise<T>): Promise<T> => {
@@ -36,6 +50,7 @@ export async function panelDemo(app: FastifyInstance, o: OpcionesPanel): Promise
     try {
       return await f()
     } finally {
+      await o.alTerminar?.().catch((e) => console.error('No se pudieron guardar los archivos de los custodios', e?.code ?? e?.name))
       ocupado = false
     }
   }

@@ -1,16 +1,18 @@
 // Demo en un solo comando: identidad simulada, emails en pantalla y datos ficticios.
+// Con BD y CLAVE_MAESTRA es la demo pública: un solo servidor, sin archivos propios, y el panel solo para quien administra. Ver docs/demo-publica.md.
 import { createPublicKey } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crearApp } from './app.ts'
+import { archivosEnBase } from './archivos-demo.ts'
 import { abrirBd } from './bd.ts'
 import { crearAlta, prepararAdmin } from './admin/servicio.ts'
 import { configDemo, crearConsultaSimulada } from './consulta-demo.ts'
 import { fabricaDeVotantes } from './identidad/votantes-demo.ts'
 import { Simulador } from './identidad/verificador.ts'
 import { clavePublicaHex } from './permisos.ts'
-import { leerSecretos } from './secretos.ts'
+import { derivarSecretos, leerSecretos } from './secretos.ts'
 
 if (process.env.NODE_ENV === 'production') throw new Error('La demo no debe usarse en producción')
 
@@ -20,18 +22,24 @@ const web = join(raiz, 'apps/web/dist')
 const guardar = (ruta: string, valor: unknown) => writeFileSync(ruta, JSON.stringify(valor), { mode: 0o600, flag: 'wx' })
 mkdirSync(join(datos, 'custodios'), { recursive: true, mode: 0o700 })
 
-const { claveDni, claveSeudonimos, claveFirma } = leerSecretos(join(datos, 'secretos.json'))
+const { BD, CLAVE_MAESTRA } = process.env
+const publica = Boolean(BD || CLAVE_MAESTRA)
+if (publica && !(BD && CLAVE_MAESTRA)) throw new Error('La demo pública necesita las dos variables: BD y CLAVE_MAESTRA')
+if (BD && new URL(BD).hostname.includes('-pooler')) throw new Error('BD tiene que ser la dirección directa de la base, sin "-pooler"')
+
+const { claveDni, claveSeudonimos, claveFirma } = CLAVE_MAESTRA ? derivarSecretos(CLAVE_MAESTRA) : leerSecretos(join(datos, 'secretos.json'))
 
 const [bdIdentidad, bdVotacion] = await Promise.all([
-  abrirBd(process.env.BD_IDENTIDAD, join(datos, 'identidad')),
-  abrirBd(process.env.BD_VOTACION, join(datos, 'votacion')),
+  BD ? abrirBd(BD, undefined, 'identidad') : abrirBd(process.env.BD_IDENTIDAD, join(datos, 'identidad')),
+  BD ? abrirBd(BD, undefined, 'votacion') : abrirBd(process.env.BD_VOTACION, join(datos, 'votacion')),
 ])
 await prepararAdmin(bdVotacion)
+const guardarArchivos = publica ? await archivosEnBase(bdVotacion, join(datos, 'custodios')) : undefined
 
-const puerto = Number(process.env.PUERTO ?? 8080)
+const puerto = Number(process.env.PUERTO ?? process.env.PORT ?? 8080)
 const local = `http://localhost:${puerto}`
-const { CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN, ORIGEN } = process.env
-const origen = ORIGEN ?? (CODESPACE_NAME
+const { CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN, ORIGEN, RENDER_EXTERNAL_URL } = process.env
+const origen = ORIGEN ?? RENDER_EXTERNAL_URL ?? (CODESPACE_NAME
   ? `https://${CODESPACE_NAME}-${puerto}.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN ?? 'app.github.dev'}`
   : local)
 
@@ -55,6 +63,8 @@ async function nuevaConsulta() {
 }
 
 const app = await crearApp({
+  proxies: Number(process.env.PROXIES ?? 0),
+  ocultarDeBuscadores: publica,
   identidad: {
     bd: bdIdentidad,
     verificador: new Simulador(),
@@ -63,6 +73,7 @@ const app = await crearApp({
     claveFirma,
     enviarCodigo: async () => {},
     mostrarCodigo: true,
+    ...(publica && { maximoPorMinuto: 600 }), // Un grupo que prueba junto puede compartir la IP.
     cookieSegura: process.env.COOKIE_SEGURA !== 'no',
   },
   votacion: { bd: bdVotacion, clavePermisos: createPublicKey(claveFirma), maximoPorMinuto: 600 },
@@ -71,9 +82,13 @@ const app = await crearApp({
     alInvitar(consulta, invitaciones) {
       apartar(consulta)
       guardar(archivoInvitaciones(consulta), invitaciones)
+      void guardarArchivos?.().catch((e) => console.error('No se pudieron guardar las invitaciones', e?.code ?? e?.name))
     },
   },
-  panel: { bd: bdVotacion, archivoCustodio, archivoInvitaciones, nuevaConsulta, servidor: local, crearVotantes: fabricaDeVotantes(bdIdentidad, claveSeudonimos, claveFirma) },
+  panel: {
+    soloAdministradores: publica, ...(guardarArchivos && { alTerminar: guardarArchivos }),
+    bd: bdVotacion, archivoCustodio, archivoInvitaciones, nuevaConsulta, servidor: local, crearVotantes: fabricaDeVotantes(bdIdentidad, claveSeudonimos, claveFirma),
+  },
   web,
 })
 for (const s of ['SIGINT', 'SIGTERM'] as const)
@@ -82,7 +97,10 @@ for (const s of ['SIGINT', 'SIGTERM'] as const)
     await Promise.all([bdIdentidad.cerrar(), bdVotacion.cerrar()])
     process.exit(0)
   })
-if (!(await bdVotacion.consultar('SELECT 1 FROM consultas LIMIT 1')).length) await nuevaConsulta()
+if (!(await bdVotacion.consultar('SELECT 1 FROM consultas LIMIT 1')).length) {
+  await nuevaConsulta()
+  await guardarArchivos?.()
+}
 await app.listen({ port: puerto, host: process.env.HOST ?? '127.0.0.1' })
 console.log(`\n  AppVotar (simulación) en ${origen}`)
 if (!(await bdVotacion.consultar('SELECT 1 FROM administradores LIMIT 1')).length)
