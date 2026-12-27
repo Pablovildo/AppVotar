@@ -1,5 +1,5 @@
 // Ensayo con personas reales y DNI inventados. Sin panel de la demo ni claves de custodios en el servidor.
-// Son dos servicios, en servidores y manos distintas. ROL elige cuál es este.
+// Son dos servicios, en servidores y manos distintas. ROL elige cuál es este. La página la publica un tercero: ver despliegue/pagina.yaml.
 //   (sin argumentos)   servidor
 //   estado             cuántas personas llegaron a cada paso, y los códigos de los servicios
 //   invitar <n>        identidad: crea invitaciones y las escribe como CSV
@@ -7,7 +7,6 @@
 import { comprobanteDe } from '@appvotar/cripto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { crearAlta, prepararAdmin } from './admin/servicio.ts'
 import { crearAppIdentidad, crearAppVotacion } from './app.ts'
 import { abrirBd } from './bd.ts'
@@ -28,8 +27,8 @@ const direccion = (nombre: string) => {
 }
 const ROL = variable('ROL')
 if (ROL !== 'identidad' && ROL !== 'votacion') throw new Error('ROL tiene que ser identidad o votacion')
-const origenIdentidad = direccion('ORIGEN_IDENTIDAD'), origenVotacion = direccion('ORIGEN_VOTACION')
-if (origenIdentidad === origenVotacion) throw new Error('Identidad y votación tienen que estar en direcciones distintas')
+const origenIdentidad = direccion('ORIGEN_IDENTIDAD'), origenVotacion = direccion('ORIGEN_VOTACION'), origenWeb = direccion('ORIGEN_PAGINA')
+if (new Set([origenIdentidad, origenVotacion, origenWeb]).size < 3) throw new Error('Identidad, votación y página tienen que estar en direcciones distintas')
 
 const datos = variable('DATOS')
 mkdirSync(datos, { recursive: true, mode: 0o700 })
@@ -66,7 +65,7 @@ function identidad(): Servicio {
     ordenes: {
       async invitar() {
         const fichas = await crearInvitaciones(bd, Number(valor))
-        console.log(['numero,enlace', ...fichas.map((f, i) => `${i + 1},${origenVotacion}/#ensayo=${f}`)].join('\n'))
+        console.log(['numero,enlace', ...fichas.map((f, i) => `${i + 1},${origenWeb}/#ensayo=${f}`)].join('\n'))
       },
       async estado() {
         const [i] = await bd.consultar(
@@ -80,7 +79,7 @@ function identidad(): Servicio {
     },
     async iniciar() {
       const app = await crearAppIdentidad({
-        ...comunes, origenWeb: origenVotacion,
+        ...comunes, origenWeb,
         identidad: {
           bd, verificador: new Simulador(), ...claves, claveFirma,
           enviarCodigo: async () => {}, mostrarCodigo: true, cookieSegura: true, soloInvitados: true, maximoPorMinuto,
@@ -102,7 +101,7 @@ function votacion(): Servicio {
     ordenes: {
       async admin() {
         await prepararAdmin(bd)
-        console.log(`Enlace de un solo uso, vence en 24 horas:\n${await crearAlta(bd, origenVotacion)}`)
+        console.log(`Enlace de un solo uso, vence en 24 horas:\n${await crearAlta(bd, origenWeb)}`)
       },
       async estado() {
         for (const c of await bd.consultar(
@@ -113,13 +112,12 @@ function votacion(): Servicio {
     },
     async iniciar() {
       return crearAppVotacion({
-        ...comunes, origenIdentidad,
+        ...comunes, origenWeb,
         votacion: {
           bd, maximoPorMinuto, clavePropia: clavePublicaHex(clave), ...clienteDeIdentidad(origenIdentidad, clave),
           clavePermisos: await reintentar('identidad', identidad.pedir),
         },
-        admin: { bd, origen: origenVotacion, cookieSegura: true },
-        web: fileURLToPath(new URL('../../web/dist-ensayo', import.meta.url)),
+        admin: { bd, origen: origenWeb, origenServicio: origenVotacion, cookieSegura: true },
       })
     },
   }

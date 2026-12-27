@@ -7,7 +7,8 @@
     "build": "vite build",
     "build:ensayo": "vite build --mode ensayo --outDir dist-ensayo",
     "dev": "vite",
-    "tipos": "tsc --noEmit"
+    "tipos": "tsc --noEmit",
+    "version-pagina": "node scripts/version.mjs"
   },
   "dependencies": {
     "@appvotar/cripto": "0.0.1",

@@ -9,6 +9,7 @@
     "demo": "npm run build -w apps/web && npm run demo -w apps/servidor",
     "test": "npm test --workspaces --if-present",
     "tipos": "npm run tipos --workspaces --if-present",
-    "empaquetar-custodio": "npm run empaquetar -w apps/custodio"
+    "empaquetar-custodio": "npm run empaquetar -w apps/custodio",
+    "version-pagina": "npm run -s version-pagina -w apps/web --"
   }
 }

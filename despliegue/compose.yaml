@@ -1,5 +1,6 @@
 # Ensayo con DNI inventados. No usar con datos reales. Ver docs/ensayo.md.
 # Se instala dos veces, en servidores distintos: identidad en uno y votación en el otro. Lo decide ROL, en .env.
+# La página va en un tercero, con pagina.yaml.
 name: appvotar-ensayo
 services:
   web:
@@ -17,8 +18,6 @@ services:
     build:
       context: ..
       dockerfile: despliegue/Dockerfile
-      args:
-        IDENTIDAD: https://${DOMINIO_IDENTIDAD:?}
     restart: unless-stopped
     init: true
     read_only: true
@@ -29,6 +28,7 @@ services:
       ROL: ${ROL:?}
       ORIGEN_IDENTIDAD: https://${DOMINIO_IDENTIDAD:?}
       ORIGEN_VOTACION: https://${DOMINIO_VOTACION:?}
+      ORIGEN_PAGINA: https://${DOMINIO_PAGINA:?}
       BD: postgres://${ROL}:${CLAVE_SERVICIO:?}@bd/${ROL}
       DATOS: /datos
       HOST: 0.0.0.0

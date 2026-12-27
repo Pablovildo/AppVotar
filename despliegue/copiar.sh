@@ -2,6 +2,7 @@
 # Guarda la base y las claves de este servicio en una carpeta. Uso: ./copiar.sh <carpeta nueva>
 set -eu
 [ $# -eq 1 ] || { echo "Uso: ./copiar.sh <carpeta nueva>"; exit 2; }
+if grep -qx "ROL=pagina" "$(dirname "$0")/.env"; then echo "La página no guarda datos: no hace falta copiarla. Se vuelve a instalar desde el proyecto."; exit 0; fi
 umask 077
 mkdir "$1"
 destino=$(cd "$1" && pwd)

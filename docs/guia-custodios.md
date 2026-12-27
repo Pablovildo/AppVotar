@@ -70,6 +70,16 @@ Si todavía faltan firmas, te dice de quiénes. **Podés dejar la ventana abiert
 
 Después del cierre pasa lo mismo con las tablas por grupo. Mirá que ningún grupo tenga menos personas que el mínimo anunciado. Vas a poder firmar un solo conjunto de tablas.
 
+### Comprobar la página
+
+Quien publica la página podría cambiarla para espiar votos. Comprobala antes de que abra la votación y **varias veces mientras está abierta**, sin avisar cuándo. Usá la dirección donde vota la gente y la versión que te dieron por teléfono:
+
+```bash
+node custodio.mjs pagina https://votar.tudominio.org ABCD-1234-ABCD-1234-ABCD-1234
+```
+
+Tiene que decir **Es la versión esperada**. Si dice "Atención", avisá enseguida a los demás custodios y a quien organiza: nadie tendría que votar hasta saber qué pasó. No hace falta tu clave, así que podés pedirle a otras personas que también la comprueben.
+
 ### Controlar a identidad
 
 Unos minutos después del cierre, la herramienta muestra a cuántas personas habilitó el servicio de identidad y comprueba que los votos que firmaste sean de ellas. **Ese número lo tenés que controlar vos:** comparalo con las personas invitadas o validadas. Puede ser mayor que la cantidad de votos, porque hay quien empieza y no termina. Si supera a las personas invitadas, avisá a los demás custodios antes de dar por buenos los resultados.
@@ -88,5 +98,6 @@ Unos minutos después del cierre, la herramienta muestra a cuántas personas hab
 | Hay un voto de alguien que no figura en el registro | No sigas. Avisá a los demás custodios: identidad no declaró a alguien que votó |
 | El registro de personas habilitadas no es válido | No sigas. Avisá: alguien cambió el registro o no lo firmó identidad |
 | Falta el registro de identidad | Es normal unos minutos después del cierre. Si al día siguiente sigue igual, avisá |
+| Alguien los cambió, o Esperabas la versión… | La página no es la correcta. Avisá enseguida: nadie tendría que votar hasta saber por qué |
 | Esta credencial ya se está usando en otra ventana | Cerrá la otra terminal |
 | No se pudo conectar | Revisá tu conexión y repetí el comando. No se pierde nada |

@@ -1,6 +1,6 @@
 import type { Consulta } from '@appvotar/cripto'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, ENSAYO, ErrorApi, invitacion, type Comprobantes, type Resumen } from './api.ts'
+import { api, ENSAYO, ErrorApi, invitacion, VERSION, type Comprobantes, type Resumen } from './api.ts'
 import type { Situacion } from './comprobar.ts'
 import { Icono, Marca } from './Icono.tsx'
 import { Ingreso } from './Ingreso.tsx'
@@ -174,6 +174,7 @@ export function App() {
       {contenido()}
       <footer>
         <p>Las consultas son informativas y no vinculantes. AppVotar no es una elección oficial ni un sitio del Estado.</p>
+        {VERSION && <p>Versión de la página: <span className="cortar">{VERSION}</span>. Los custodios comprueban que sea la publicada.</p>}
         {vista.t === 'inicio' && <p><a className="enlace" href="#admin">Administrar consultas</a></p>}
       </footer>
     </>

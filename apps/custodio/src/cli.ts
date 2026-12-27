@@ -1,16 +1,32 @@
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { codigoCorto } from './ceremonia.ts'
+import { comprobarPagina } from './pagina.ts'
 import { abrirHerramienta, leerEnlace, porHttp, SinConexion, sumarse } from './herramienta.ts'
 
 const COMANDO = process.argv[1]?.endsWith('custodio.mjs') ? 'node custodio.mjs' : 'npm run custodio --'
 const args = process.argv.slice(2)
+if (args[0] === 'pagina' && args[1]) {
+  try {
+    const version = await comprobarPagina(args[1])
+    const esperada = args[2]?.toUpperCase()
+    console.log(`La página está completa. Versión: ${version}`)
+    if (!esperada) console.log('Comparala con la que te dieron por teléfono.')
+    else if (esperada === version) console.log('Es la versión esperada.')
+    else throw new Error(`Esperabas la versión ${esperada}. No voten desde ahí hasta saber por qué cambió`)
+    process.exit(0)
+  } catch (e) {
+    console.error(`Atención: ${e instanceof Error ? e.message : e}.`)
+    process.exit(1)
+  }
+}
 const enlace = leerEnlace(args[0] ?? '')
 const archivo = args[enlace ? 1 : 0]
 if (!archivo) {
   console.error(`Uso:
   ${COMANDO} "<enlace de invitación>" <archivo nuevo>   Sumarse a una consulta
-  ${COMANDO} <archivo>                                  Continuar`)
+  ${COMANDO} <archivo>                                  Continuar
+  ${COMANDO} pagina <dirección> [versión]              Comprobar la página publicada`)
   process.exit(2)
 }
 // npm cambia de carpeta al ejecutar: INIT_CWD es donde estaba la persona.

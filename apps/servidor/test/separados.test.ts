@@ -175,13 +175,17 @@ describe('identidad en su propio servidor', () => {
     for (const url of ['/api/votacion/consultas', '/api/admin/sesion']) expect((await identidad.inject(url)).statusCode).toBe(404)
     const otra = await abrirBd()
     const app = await crearAppVotacion({
-      origenIdentidad: 'https://id.prueba.test', admin: { bd: otra, origen: ORIGEN_WEB, cookieSegura: true },
+      origenWeb: ORIGEN_WEB, admin: { bd: otra, origen: ORIGEN_WEB, cookieSegura: true },
       votacion: { bd: otra, clavePermisos: kI.publicKey, clavePropia: clavePublicaHex(kV.publicKey), ...clienteDeIdentidad(origenI, kV.privateKey) },
     })
     expect((await app.inject('/api/identidad/sesion')).statusCode).toBe(404)
     const r = await app.inject('/api/votacion/clave')
     expect(r.json()).toEqual({ publica: clavePublicaHex(kV.publicKey) })
-    expect(r.headers['content-security-policy']).toContain("connect-src 'self' https://id.prueba.test")
+    // La página está en otro servidor: acá no hay, y desde otra dirección no se puede usar.
+    expect(await app.inject('/')).toMatchObject({ statusCode: 302, headers: { location: ORIGEN_WEB } })
+    const desde = (origin: string) => app.inject({ method: 'OPTIONS', url: '/api/admin/consultas/x', headers: { origin } })
+    expect((await desde(ORIGEN_WEB)).headers['access-control-allow-methods']).toContain('PUT')
+    expect((await desde('https://otra.test')).statusCode).toBe(403)
     await app.close()
     await otra.cerrar()
   })

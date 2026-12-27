@@ -13,17 +13,21 @@ export class SinConexion extends Error {
   }
 }
 
-/** Dirección del servicio de identidad. Vacía: la misma de la página. Se decide al compilar. */
+/** Direcciones de los servicios. Vacías: la misma de la página. Se deciden al compilar. */
 const IDENTIDAD: string = import.meta.env.VITE_IDENTIDAD ?? ''
+const VOTACION: string = import.meta.env.VITE_VOTACION ?? ''
+/** Código que resume todos los archivos de la página. No está mientras se desarrolla. */
+export const VERSION = document.querySelector<HTMLMetaElement>('meta[name=version]')?.content
 
 export async function pedir<T>(ruta: string, cuerpo?: object, metodo = cuerpo ? 'POST' : 'GET'): Promise<T> {
-  // Identidad puede estar en otro servidor: los datos de la persona no pasan por el que recibe los votos.
-  const aIdentidad = IDENTIDAD && ruta.startsWith('identidad/')
+  // Los datos de la persona van directo a identidad, sin pasar por el servidor que recibe los votos ni por el de la página.
+  const aIdentidad = ruta.startsWith('identidad/')
+  const conSesion = aIdentidad || ruta.startsWith('admin/')
   let r: Response
   let datos: any
   try {
-    r = await fetch(`${aIdentidad ? IDENTIDAD : ''}/api/${ruta}`, {
-      ...(aIdentidad && { credentials: 'include' as const }),
+    r = await fetch(`${aIdentidad ? IDENTIDAD : VOTACION}/api/${ruta}`, {
+      ...(conSesion && { credentials: 'include' as const }),
       method: metodo,
       ...(cuerpo && { body: JSON.stringify(cuerpo), headers: { 'content-type': 'application/json' } }),
       signal: AbortSignal.timeout(30_000),

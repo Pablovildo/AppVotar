@@ -1,0 +1,23 @@
+# La página del ensayo: solo archivos fijos. No recibe votos, cuentas ni claves. Ver docs/ensayo.md.
+name: appvotar-ensayo
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: despliegue/Dockerfile.pagina
+      args:
+        IDENTIDAD: https://${DOMINIO_IDENTIDAD:?Falta DOMINIO_IDENTIDAD. Ejecutá ./preparar.sh}
+        VOTACION: https://${DOMINIO_VOTACION:?}
+    restart: unless-stopped
+    read_only: true
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMINIO: ${DOMINIO:?}
+    volumes:
+      - ./Caddyfile.pagina:/etc/caddy/Caddyfile:ro
+      - certificados:/data
+      - ajustes:/config
+
+volumes:
+  certificados:
+  ajustes:

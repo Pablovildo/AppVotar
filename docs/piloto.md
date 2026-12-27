@@ -87,11 +87,11 @@ Hacen falta dos trabajos distintos: una revisión de la criptografía y una prue
 
 ### Lo que encontró la revisión independiente
 
-Antes del ensayo, una revisión hecha desde cero encontró 21 puntos. Los que se podían resolver ya están corregidos. Quedaban tres puntos de diseño, que tienen que estar **antes del piloto**:
+Antes del ensayo, una revisión hecha desde cero encontró 21 puntos. Los que se podían resolver ya están corregidos. Quedaban tres puntos de diseño. El código de los tres está hecho, y **antes del piloto** hay que repartir los roles entre personas distintas:
 
 1. **Custodios que se controlan entre sí (hecho).** Cada uno firma qué votos vio, y nadie entrega su parte sin las firmas de los demás sobre los mismos votos. Recomendamos **5 custodios, 3 para abrir y 4 firmas**.
 2. **Votantes habilitados por un servicio independiente (hecho en el código).** Cada voto lleva una firma de identidad y otra del dispositivo de quien vota, y los custodios rechazan el que no las tenga. Identidad y votación se instalan en servidores distintos, con bases, claves y dominios propios. Al cierre, identidad publica un registro firmado de a cuántas personas habilitó. Los custodios controlan que cada voto esté ahí. **Falta** elegir quién opera cada servicio: si es la misma persona, la separación no protege.
-3. **Página publicada por alguien distinto de quien opera la votación (pendiente)**, con la huella de cada versión a la vista.
+3. **Página publicada por alguien distinto de quien opera la votación (hecho en el código).** Es un tercer servidor, solo con archivos. Muestra su versión al pie, y cualquiera puede recalcularla desde el código y comprobar la página publicada. **Falta** elegir quién la publica. No detecta una página distinta mostrada a una sola persona: eso lo resolvería una aplicación instalada.
 
 **Preguntas para la auditoría criptográfica**
 
@@ -102,12 +102,15 @@ Antes del ensayo, una revisión hecha desde cero encontró 21 puntos. Los que se
 5. ¿Quien controla el servidor puede agregar votos falsos sin que se note?
 6. ¿El verificador rápido acepta exactamente lo mismo que el de referencia? ¿Es seguro el armado propio de las pruebas al cifrar?
 7. ¿El control de firmas entre custodios se puede esquivar de alguna forma?
+8. ¿Se puede publicar una página que espíe votos y pase la comprobación de versión?
 
 Nuestra respuesta a la quinta: **quien opera solo la votación no puede.** Quien opera identidad puede inventar personas, pero el registro público muestra cuántas habilitó. Se nota si alguien independiente compara ese número con las validaciones que facturó el proveedor, así que **ese control tiene que estar en el plan de la consulta**. Si los dos operadores se ponen de acuerdo, además del total peligra el secreto: con 49 votos fabricados en un bloque se deduce el que falta.
 
 ### Operación
 
-- Dos servicios separados, con accesos en manos de personas distintas. Lo ideal es que sean de organizaciones distintas.
+- Tres servidores separados (identidad, votación y página), con accesos en manos de personas distintas. Lo ideal es que sean de organizaciones distintas.
+- El dominio, a nombre de la organización responsable y con doble factor: quien lo controla puede desviar las tres direcciones.
+- Al menos dos personas ajenas a la publicación comprueban la página todos los días.
 - Una persona ajena a los dos compara el registro de habilitados con las validaciones del proveedor.
 - Alojamiento en Argentina, salvo que el abogado confirme que no hace falta.
 - Copias de seguridad cifradas y una restauración probada.
@@ -133,7 +136,7 @@ Nuestra respuesta a la quinta: **quien opera solo la votación no puede.** Quien
 - [ ] Prueba de carga con diez veces la cantidad esperada.
 - [ ] Copia de seguridad restaurada en una prueba.
 - [ ] Custodios capacitados y claves respaldadas.
-- [ ] Identidad y votación operadas por personas distintas, y alguien designado para controlar el registro.
+- [ ] Identidad, votación y página operadas por personas distintas, y alguien designado para controlar el registro.
 - [ ] Forma alternativa de validar a quien no puede hacer la selfie.
 
 **Sale bien si** nadie vota dos veces, no hay incidentes de datos, al menos 8 de cada 10 personas que empiezan logran votar y los custodios abren los resultados sin asistencia técnica.
@@ -143,7 +146,7 @@ Nuestra respuesta a la quinta: **quien opera solo la votación no puede.** Quien
 No depende de contratos. En este orden:
 
 1. **Publicar el ensayo (hecho):** contenedores, versión sin panel, acceso por invitación y registros sin IP ni horario de votos.
-2. **Separar identidad y votación (hecho):** servidores, dominios, claves y bases propios, y pedidos firmados entre ellos.
+2. **Separar identidad, votación y página (hecho):** servidores, dominios, claves y bases propios, y pedidos firmados entre ellos.
 3. **Custodios:** firmas cruzadas antes de abrir (hecho), archivo de clave protegido con frase, herramienta firmada y [guía paso a paso](guia-custodios.md) (la guía está hecha).
 4. **Administración:** dos personas para publicar o cancelar, y baja de administradores.
 5. **Registro público de personas habilitadas (hecho)** para detectar votantes agregados.

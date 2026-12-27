@@ -17,6 +17,8 @@ export type OpcionesAdmin = {
   bd: Bd
   /** Dirección exacta de la aplicación. Las passkeys solo funcionan ahí: eso frena las páginas falsas. */
   origen: string
+  /** Dirección del servicio de votación, si la página está en otro servidor. Ahí se conecta la herramienta del custodio. */
+  origenServicio?: string
   cookieSegura: boolean
   maximoPorMinuto?: number
   /** Clave pública del servicio de identidad: queda fija en cada consulta. */
@@ -270,7 +272,7 @@ export async function servicioAdmin(app: FastifyInstance, o: OpcionesAdmin): Pro
       return [`${id}: ${r.map((c) => c.nombre).join(', ')}`, r]
     })
     o.alInvitar?.(id, invitaciones)
-    return invitaciones.map(({ numero, nombre, invitacion }) => ({ numero, nombre, enlace: `${o.origen}/#custodio=${invitacion}` }))
+    return invitaciones.map(({ numero, nombre, invitacion }) => ({ numero, nombre, enlace: `${o.origen}/#custodio=${invitacion}${o.origenServicio ? `&servidor=${o.origenServicio}` : ''}` }))
   })
   app.post<ConId>('/consultas/:id/borrador', (pedido) =>
     accion(pedido, 'Volver a borrador', async (q) => {

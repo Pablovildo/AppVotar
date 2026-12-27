@@ -117,12 +117,12 @@ const estaVivo = (pid: number) => {
   }
 }
 
-/** Separa el enlace que recibe el custodio: https://servidor/#custodio=INVITACION */
+/** Separa el enlace que recibe el custodio: https://pagina/#custodio=INVITACION&servidor=https://votos. Sin servidor, es el de la página. */
 export function leerEnlace(enlace: string): { servidor: string; invitacion: string } | null {
   if (!URL.canParse(enlace)) return null
   const url = new URL(enlace)
-  const invitacion = /^#custodio=([\w-]{20,100})$/.exec(url.hash)?.[1]
-  return invitacion ? { servidor: url.origin, invitacion } : null
+  const [, invitacion, servidor] = /^#custodio=([\w-]{20,100})(?:&servidor=(https:\/\/[\w.-]+(?::\d+)?))?$/.exec(url.hash) ?? []
+  return invitacion ? { servidor: servidor ?? url.origin, invitacion } : null
 }
 
 /** Primer paso: genera la clave en este equipo y publica solo la mitad pública. */

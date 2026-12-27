@@ -2,22 +2,23 @@
 
 Personas reales votan desde su celular con **identidades inventadas**. Nadie carga su DNI, foto ni email. Para qué sirve y cuándo se avanza está en el [plan del piloto](piloto.md).
 
-## Los dos servidores
+## Los tres servidores
 
-El ensayo se instala en **dos servidores, a cargo de dos personas distintas**:
+El ensayo se instala en **tres servidores, a cargo de tres personas distintas**:
 
 | Servidor | Qué tiene | Qué no tiene |
 |---|---|---|
 | **Identidad** (`id.tudominio.org`) | Invitaciones, cuentas y la clave que habilita a votar | Votos |
-| **Votación** (`votar.tudominio.org`) | La página, los votos cifrados y la administración | Cuentas, datos de personas y la clave que habilita |
+| **Votación** (`votos.tudominio.org`) | Los votos cifrados y la administración | Cuentas, datos de personas, la clave que habilita y la página |
+| **Página** (`votar.tudominio.org`) | Los archivos de la aplicación. Es la dirección que usa la gente | Votos, cuentas y claves |
 
-Quien opera uno solo no puede inventar votos sin que se note. Si una misma persona maneja los dos, sirve para probar la instalación, pero esa protección no existe. **No compartan contraseñas de los servidores ni copias.**
+Quien opera uno solo no puede inventar votos sin que se note. Quien publica la página no recibe votos ni datos, y si la cambia, cualquiera puede notarlo. Si una misma persona maneja varios servidores, sirve para probar la instalación, pero esa protección no existe. **No compartan contraseñas de los servidores ni copias.**
 
 ## Qué necesitás
 
-- Dos servidores Linux con [Docker](https://docs.docker.com/engine/install/), cada uno con al menos 2 GB de memoria y los puertos 80 y 443 abiertos.
-- Dos subdominios **del mismo dominio**, uno para cada servidor. Con dominios distintos no funciona el ingreso.
-- Dos personas, una por servidor. Si pueden, que contraten cada una el suyo.
+- Tres servidores Linux con [Docker](https://docs.docker.com/engine/install/), cada uno con al menos 2 GB de memoria y los puertos 80 y 443 abiertos.
+- Tres subdominios **del mismo dominio**, uno para cada servidor. Con dominios distintos no funciona el ingreso. Quien maneja el dominio puede desviar las tres direcciones, así que conviene que sea alguien de confianza para todos, y que no opere la votación.
+- Tres personas, una por servidor. Si pueden, que contraten cada una el suyo.
 - Cinco custodios, cada uno con su computadora: 3 para abrir y 4 firmas antes, que es lo que propone el formulario. Así puede faltar uno, y el secreto resiste a dos deshonestos aunque se alíen con quien maneja el servidor. Con 3 custodios también funciona, pero tienen que firmar los tres.
 - Una computadora con [Node](https://nodejs.org) 22 o superior y el proyecto descargado, para generar la herramienta de los custodios. Mandales la [guía para custodios](guia-custodios.md).
 
@@ -34,32 +35,52 @@ cd despliegue
 En el servidor de **identidad**:
 
 ```bash
-./preparar.sh identidad id.tudominio.org votar.tudominio.org
+./preparar.sh identidad id.tudominio.org votos.tudominio.org votar.tudominio.org
 ```
 
-En el servidor de **votación**. Los dominios van en el mismo orden:
+En el servidor de **votación**. Los dominios van siempre en el mismo orden:
 
 ```bash
-./preparar.sh votacion id.tudominio.org votar.tudominio.org
+./preparar.sh votacion id.tudominio.org votos.tudominio.org votar.tudominio.org
 ```
 
-En los **dos**:
+En el servidor de la **página**:
+
+```bash
+./preparar.sh pagina id.tudominio.org votos.tudominio.org votar.tudominio.org
+```
+
+En los **tres**:
 
 ```bash
 docker compose up -d --build
 ```
 
-El certificado HTTPS se pide solo. No importa cuál se instale primero: cada uno espera al otro.
+El certificado HTTPS se pide solo. No importa cuál se instale primero.
 
 ### Comparar los códigos
 
-La primera vez que se conectan, cada servicio guarda la clave del otro y ya no acepta una distinta. Para confirmar que nadie se metió en el medio, cada persona ejecuta en su servidor:
+La primera vez que se conectan, identidad y votación guardan la clave del otro y ya no aceptan una distinta. Para confirmar que nadie se metió en el medio, cada una de esas dos personas ejecuta en su servidor:
 
 ```bash
 docker compose exec -T app npm run -s ensayo -- estado
 ```
 
 Aparecen dos códigos. **Compárenlos por teléfono:** los dos tienen que ser iguales en ambos servidores. Si alguno es distinto, no sigan.
+
+### Comprobar la página
+
+La página muestra al pie su **versión**, un código que sale de todos sus archivos. Alguien que **no** publique la página lo calcula en su computadora, con la misma versión del proyecto:
+
+```bash
+npm install
+```
+
+```bash
+npm run version-pagina -- id.tudominio.org votos.tudominio.org
+```
+
+Ese es el código correcto. Que se lo pase por teléfono a los custodios, que van a [comprobar la página](guia-custodios.md#comprobar-la-página) con él. Si durante la votación hay que publicar una versión nueva, avisen antes y repitan este paso.
 
 ### Crear el administrador
 
@@ -148,7 +169,7 @@ docker compose exec -T app npm run -s ensayo -- estado
 
 ## Copias
 
-Cada persona copia su servidor al terminar el día. **Primero votación y después identidad:** así no puede quedar un voto sin su cuenta. La carpeta no tiene que existir:
+Identidad y votación se copian al terminar el día. La página no guarda datos. **Primero votación y después identidad:** así no puede quedar un voto sin su cuenta. La carpeta no tiene que existir:
 
 ```bash
 ./copiar.sh ../../copia-dia-1
@@ -189,7 +210,7 @@ Los números tienen que ser iguales a los que mostraba el servidor real al hacer
 | Personas habilitadas, igual o menos que las invitadas | Sí | |
 | Copia restaurada sin perder votos | Sí | |
 
-4. Borrá el ensayo en los dos servidores. **Elimina todos los datos y no se puede deshacer:**
+4. Borrá el ensayo en los tres servidores. **Elimina todos los datos y no se puede deshacer:**
 
 ```bash
 docker compose down -v
@@ -198,7 +219,7 @@ docker compose down -v
 ## Límites del ensayo
 
 - El registro de identidad limita los votantes inventados, no los impide. Quien opera identidad puede usar las invitaciones que nadie abrió. Se detecta solo si alguien compara el número con las personas que de verdad participaron.
-- La página la publica quien opera la votación. Podría cambiarla para ver contraseñas o votos. Se resuelve con el [punto 3 del plan](piloto.md#lo-que-encontró-la-revisión-independiente).
+- Quien publica la página podría cambiarla para ver contraseñas o votos. Comprobar la versión detecta un cambio general. **No detecta una página distinta mostrada a una sola persona**, ni un cambio que dure poco y nadie mire. Por eso conviene que varias personas la comprueben, desde lugares y en momentos distintos.
 - El email no se envía: el código aparece en pantalla.
 - El archivo del custodio no tiene contraseña.
 - No sirve para medir la validación con DNI y selfie, que es simulada.

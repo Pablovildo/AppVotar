@@ -67,7 +67,7 @@ El cifrado del navegador exige HTTPS, así que no alcanza con abrir la direcció
 | `despliegue` | Instalación del ensayo con contenedores, copias y restauración |
 | `packages/cripto` | Cifrado, custodios y apertura de totales |
 
-En la demo los dos servicios corren juntos. En el [ensayo](docs/ensayo.md) van en servidores distintos (`apps/servidor/src/entre-servicios.ts`). Cada uno tiene su propia base y sus claves. De identidad a votación pasan un permiso firmado, válido por 10 minutos, con un seudónimo distinto para cada consulta, y la habilitación firmada que acompaña a cada voto. Los custodios comprueban esa habilitación. Al cierre, identidad publica un registro firmado de a cuántas personas habilitó.
+En la demo los dos servicios corren juntos. En el [ensayo](docs/ensayo.md) van en servidores distintos (`apps/servidor/src/entre-servicios.ts`), y la página en un tercero (`despliegue/pagina.yaml`). Cada uno tiene su propia base y sus claves. De identidad a votación pasan un permiso firmado, válido por 10 minutos, con un seudónimo distinto para cada consulta, y la habilitación firmada que acompaña a cada voto. Los custodios comprueban esa habilitación. Al cierre, identidad publica un registro firmado de a cuántas personas habilitó.
 
 ## Variables
 
@@ -77,9 +77,9 @@ En la demo los dos servicios corren juntos. En el [ensayo](docs/ensayo.md) van e
 | `BD_IDENTIDAD`, `BD_VOTACION` | Demo: URL de PostgreSQL. Sin ellas se usa uno embebido |
 | `ORIGEN` | Demo: dirección pública exacta. Las passkeys solo funcionan ahí |
 | `ROL` | Ensayo: `identidad` o `votacion` |
-| `ORIGEN_IDENTIDAD`, `ORIGEN_VOTACION` | Ensayo: direcciones públicas de los dos servicios |
+| `ORIGEN_IDENTIDAD`, `ORIGEN_VOTACION`, `ORIGEN_PAGINA` | Ensayo: direcciones públicas de los servicios y de la página |
 | `BD` | Ensayo: URL de PostgreSQL de ese servicio |
-| `VITE_IDENTIDAD` | Al compilar la página: dirección de identidad, si es otra |
+| `VITE_IDENTIDAD`, `VITE_VOTACION` | Al compilar la página: direcciones de los servicios, si son otras |
 | `DATOS` | Carpeta de claves y, en la demo, de bases embebidas |
 | `PROXIES` | Ensayo: cuántos proxies hay delante. Sin este dato, todas las personas comparten el límite de intentos |
 | `BD_PRUEBAS` | URL de PostgreSQL para correr las pruebas contra una base real |
@@ -100,11 +100,11 @@ npm run tipos
 Además de lo que indica el README de criptografía:
 
 - Conectar un proveedor de identidad y el envío real de emails.
-- Poner identidad y votación a cargo de personas distintas, y designar a alguien que compare el registro de habilitados con las validaciones del proveedor.
+- Poner identidad, votación y página a cargo de personas distintas, y designar a alguien que compare el registro de habilitados con las validaciones del proveedor.
 - Que la auditoría externa revise la búsqueda de personas aisladas al combinar tablas.
 - Límite de intentos compartido entre servidores. Hoy vive en la memoria de cada proceso.
 - Configurar proxies y monitoreo para que no guarden IP ni horario de los votos.
-- Completar la [revisión independiente](docs/piloto.md#lo-que-encontró-la-revisión-independiente): falta la página publicada por separado.
+- Publicar la página con alguien que no opere la votación, y designar a quienes la comprueben. Ver la [revisión independiente](docs/piloto.md#lo-que-encontró-la-revisión-independiente).
 - Quitar el panel de la demo: tiene en el servidor las claves de los custodios que simula, así que podría abrir votos.
 - Distribuir la herramienta del custodio firmada y por un canal independiente, y proteger el archivo de clave con una frase.
 - Exigir dos administradores para publicar o cancelar, y poder dar de baja a uno. Hoy alcanza con uno.
