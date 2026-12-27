@@ -104,7 +104,7 @@ describe('identidad en su propio servidor', () => {
     seudonimo = a.datos.seudonimo
     expect(b.datos.seudonimo).toBe(seudonimo)
     expect(await leerPermiso(kI.publicKey, a.datos.permiso)).toEqual({ consulta: id(), seudonimo })
-    expect(await bdI.consultar('SELECT * FROM habilitados')).toEqual([{ consulta_id: id(), seudonimo }])
+    expect(await bdI.consultar('SELECT * FROM habilitados')).toEqual([{ consulta_id: id(), seudonimo, mezclado: false }])
   })
 
   it('no dice cuánta gente está votando hasta que cierra, y después no habilita a nadie más', async () => {

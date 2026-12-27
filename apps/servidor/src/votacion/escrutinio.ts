@@ -3,7 +3,7 @@ import {
   aperturaDe, bloquesPublicables, combinarPartesDeApertura, huella, sumarVotos, verificarAval, verificarParte,
   type Aval, type Consulta, type ParteApertura, type PruebaDeBloque, type Resultado, type TipoDeAval, type VotoFirmado,
 } from '@appvotar/cripto'
-import type { Bd } from '../bd.ts'
+import { borrarRastros, type Bd } from '../bd.ts'
 import { Aviso } from '../http.ts'
 
 /**
@@ -19,24 +19,61 @@ export async function armarBloques(bd: Bd, consulta: Consulta, cerrar = false): 
       'SELECT count(*)::int AS n FROM (SELECT 1 FROM votos WHERE consulta_id = $1 AND bloque IS NULL LIMIT $2) v', [id, tamanioBloque * 2])
     if (sueltos!.n < tamanioBloque * 2) return
   }
-  await bd.transaccion(async (q) => {
+  const mezclo = await bd.transaccion(async (q) => {
     // Espera a los votos en curso y frena a los nuevos hasta terminar.
     const [fila] = await q.consultar('SELECT estado FROM consultas WHERE id = $1 FOR UPDATE', [id])
-    if (fila?.estado !== 'publicada') return // Al cerrar ya se armaron todos.
+    if (fila?.estado !== 'publicada') return false // Al cerrar ya se armaron todos.
     if (cerrar) await q.consultar(`UPDATE consultas SET estado = 'cerrada' WHERE id = $1`, [id])
     const [{ n }] = await q.consultar(
       'SELECT count(*)::int AS n FROM votos WHERE consulta_id = $1 AND bloque IS NULL', [id]) as [{ n: number }]
     const [{ ultimo }] = await q.consultar(
       'SELECT coalesce(max(numero), 0)::int AS ultimo FROM bloques WHERE consulta_id = $1', [id]) as [{ ultimo: number }]
-    for (const [i, [desde, hasta]] of bloquesPublicables(n, tamanioBloque, cerrar).entries()) {
-      const numero = ultimo + i + 1
-      await q.consultar('INSERT INTO bloques (consulta_id, numero, cantidad) VALUES ($1, $2, $3)', [id, numero, hasta - desde])
-      await q.consultar(
-        `UPDATE votos SET bloque = $2 WHERE consulta_id = $1 AND seudonimo IN (
-           SELECT seudonimo FROM votos WHERE consulta_id = $1 AND bloque IS NULL ORDER BY gen_random_uuid() LIMIT $3)`,
-        [id, numero, hasta - desde])
-    }
+    const nuevos = bloquesPublicables(n, tamanioBloque, cerrar).map(([desde, hasta], i) => ({ numero: ultimo + i + 1, desde, hasta }))
+    if (!nuevos.length && !cerrar) return false
+    for (const b of nuevos)
+      await q.consultar('INSERT INTO bloques (consulta_id, numero, cantidad) VALUES ($1, $2, $3)', [id, b.numero, b.hasta - b.desde])
+    await mezclarEspera(q, id, nuevos)
+    return true
   })
+  // Quita las versiones anteriores de las filas, que conservaban el orden. Al cerrar lo hace borrarOrden.
+  if (mezclo && !cerrar) await bd.ejecutar('VACUUM votos').catch((e) => console.error('No se pudo limpiar la tabla de votos', e?.code ?? e?.name))
+}
+
+/**
+ * Vuelve a escribir, juntos y en orden al azar, todos los votos que esperan su bloque, y le da bloque a los que corresponde.
+ * PostgreSQL numera cada escritura: sin esto, quien mire los archivos de la base puede reconstruir el orden en que votaron.
+ * Hay que llamarla con la consulta bloqueada (FOR UPDATE).
+ */
+async function mezclarEspera(q: Pick<Bd, 'consultar'>, id: string, bloques: { numero: number; hasta: number }[] = []): Promise<void> {
+  await q.consultar(
+    `WITH sacados AS (DELETE FROM votos WHERE consulta_id = $1 AND bloque IS NULL RETURNING *),
+       mezclados AS (SELECT *, row_number() OVER (ORDER BY gen_random_uuid()) AS lugar FROM sacados)
+     INSERT INTO votos (consulta_id, seudonimo, comprobante, voto, credencial, bloque)
+     SELECT consulta_id, seudonimo, comprobante, voto, credencial,
+       (SELECT b.numero FROM unnest($2::int[], $3::int[]) AS b (numero, hasta) WHERE lugar <= b.hasta ORDER BY b.hasta LIMIT 1)
+     FROM mezclados ORDER BY gen_random_uuid()`,
+    [id, bloques.map((b) => b.numero), bloques.map((b) => b.hasta)])
+}
+
+const mezclarConsulta = (bd: Bd, id: string): Promise<void> =>
+  bd.transaccion(async (q) => {
+    await q.consultar('SELECT 1 FROM consultas WHERE id = $1 FOR UPDATE', [id])
+    await mezclarEspera(q, id)
+  })
+
+/** Antes de una copia de seguridad: los votos que esperan bloque no salen en orden de llegada. */
+export async function mezclarAbiertas(bd: Bd): Promise<void> {
+  for (const { id } of await bd.consultar(`SELECT id FROM consultas WHERE estado = 'publicada'`)) await mezclarConsulta(bd, id)
+  await bd.ejecutar('VACUUM votos')
+}
+
+/** Cuando una consulta termina, también si se canceló, borra lo que la base conserva del orden de llegada. */
+export async function borrarOrden(bd: Bd): Promise<void> {
+  const ids = (await bd.consultar(`SELECT id FROM consultas WHERE estado IN ('cerrada', 'cancelada') AND NOT sin_rastros`)).map((f) => f.id as string)
+  if (!ids.length) return
+  for (const id of ids) await mezclarConsulta(bd, id)
+  await borrarRastros(bd, 'votos')
+  await bd.consultar('UPDATE consultas SET sin_rastros = true WHERE id = ANY($1)', [ids])
 }
 
 export const cerrarConsulta = (bd: Bd, consulta: Consulta): Promise<void> => armarBloques(bd, consulta, true)

@@ -41,7 +41,7 @@ El servicio de identidad también sabe que pediste votar, pero no qué elegiste.
 ## Preguntas frecuentes
 
 **¿Se puede deducir mi voto por la hora en que voté?**
-La aplicación no guarda la hora de los votos. Además, los resultados parciales se publican en grupos de 50 o más, elegidos al azar entre los votos que esperan. Así no se puede relacionar que alguien votó con un cambio en los números.
+La aplicación no guarda la hora de los votos, y mezcla el orden en que quedan guardados. Además, los resultados parciales se publican en grupos de 50 o más, elegidos al azar entre los votos que esperan. Así no se puede relacionar que alguien votó con un cambio en los números.
 
 **¿Cómo sé que mi voto se contó?**
 Al votar recibís un código de comprobante. Con él podés buscar tu voto en la lista pública de votos contados. El código no muestra qué elegiste.
@@ -65,7 +65,7 @@ Ningún sistema de votación por internet es infalible. El secreto se puede romp
 - **La página fue modificada.** Cualquiera puede comprobar que la página publicada es la correcta, pero eso no detecta una versión distinta enviada a una sola persona.
 - **Todos votan lo mismo.** Si el resultado es unánime, se sabe qué votó cada uno.
 
-La lista completa, con dos puntos todavía sin resolver, está en [límites conocidos](#límites-conocidos).
+La lista completa, con lo que falta resolver, está en [límites conocidos](#límites-conocidos).
 
 ---
 
@@ -144,6 +144,10 @@ Hace votar a 60 personas inventadas por el recorrido real, copia **enteras** las
 | **V2** | El seudónimo no se calcula sin la clave de identidad, y cambia en cada consulta |
 | **P1** | Nada de lo público muestra seudónimos ni votos cifrados. El registro de habilitados y la lista de votos no se pueden emparejar |
 | **P2** | Después de contar, lo único abierto en la base son sumas de 50 o más |
+| **O1** | **La fuga que se corrigió:** sin mezclar, PostgreSQL dice en qué orden votó cada uno |
+| **O2** | Cada bloque nuevo borra el orden de todos los votos que esperaban, sin perder ninguno. Lo mismo con las personas habilitadas |
+| **O3** | Una copia de seguridad no guarda el orden de llegada |
+| **O4** | Al cerrar o cancelar se borra lo que falte |
 | **C1** | Dos votos iguales se cifran distinto: comparar no sirve |
 | **C2** | La forma y el tamaño del voto no delatan la opción |
 | **C3** | Un custodio solo no lee un voto, ni usando su clave por fuera de la herramienta |
@@ -165,6 +169,13 @@ Las pruebas están en [`apps/servidor/test/anonimato.test.ts`](../apps/servidor/
 | Cifrar sin azar | C1 |
 
 Recomendamos que el auditor invente las suyas. **Las pruebas no demuestran que no exista otra fuga:** muestran que estas no están.
+
+**El orden de llegada también se buscó en el disco.** Con PostgreSQL 17, la configuración del ensayo y 330 votos, se leyeron los archivos de la base byte por byte:
+
+| Momento | En la tabla | En el registro interno |
+|---|---|---|
+| Votando, antes de descartar el registro | Mezclado, salvo los últimos 30 | Los 330 votos, con parte del orden |
+| Después del cierre | Mezclado | Ningún voto |
 
 ### Otras pruebas relacionadas
 
@@ -192,7 +203,7 @@ npm test
 | Tabla | Qué tiene | Cuánto dura |
 |---|---|---|
 | `cuentas` | DNI protegido con una clave que está fuera de la base (HMAC). Quien tenga las dos cosas puede probar todos los números. Además, email, contraseña con Argon2id, sexo, nacimiento, ciudad, provincia | Sin borrado automático |
-| `habilitados` | Consulta y seudónimo de quien pidió votar. Sin hora | Sin borrado automático |
+| `habilitados` | Consulta y seudónimo de quien pidió votar, y si la fila ya se mezcló. Sin hora | Sin borrado automático |
 | `sesiones` | Sesión y vencimiento, redondeado a la hora | Hasta 2 horas |
 | `tramites` | Alta o ingreso a medio hacer | Hasta 20 minutos |
 | `tablas_entregadas` | Huella de la única lista de votantes por la que respondió | Sin borrado automático |
@@ -243,7 +254,11 @@ La administración usa la misma base que votación. Guarda sus acciones con fech
 - **L4. Votantes inventados.** Si 49 votos de un bloque de 50 son de quien ataca, por resta conoce el que falta. Votación sola no puede: hace falta la firma de identidad. Identidad sí puede inventar personas. El registro público muestra cuántas habilitó, y **alguien independiente tiene que compararlo con las validaciones reales**.
 - **L5. Unanimidad.** Si al cierre todos votaron igual, el total lo dice.
 - **L6. Observación en vivo.** El programa no guarda IP ni hora, pero quien opera un servidor puede modificarlo para verlas. Si los dos operadores comparan horarios, saben qué voto cifrado es de quién. Ya lo sabrían por el seudónimo.
-- **L7. Orden de llegada dentro de PostgreSQL. Hallazgo abierto.** No hay ninguna columna con la hora ni el orden, pero PostgreSQL numera internamente cada escritura (`xmin`, `ctid`). Con acceso directo a la base se puede reconstruir en qué orden entraron los votos o se habilitaron las personas, y una copia puede conservarlo. No permite leer un voto. Sí permite, a quien además vio votar a alguien, saber cuál es su voto cifrado y en qué bloque quedó. **Arreglo propuesto:** reescribir las tablas en orden aleatorio al cerrar y antes de cada copia, y revisar los registros internos (WAL).
+- **L7. Orden de llegada mientras la votación está abierta. Corregido, con un resto.** PostgreSQL numera internamente cada escritura, y con eso se podía reconstruir en qué orden votaron todos. Ahora los votos se reescriben juntos y al azar cada vez que se arma un bloque, y las personas habilitadas, en tandas de 50 o más. Al terminar se reconstruyen las tablas y se descarta el registro interno de la base (WAL). **Lo que queda:**
+  - Hasta la próxima mezcla, se conserva el orden de los últimos en llegar: con bloques de 50, menos de 50 votos, o menos de 100 antes del primer bloque. También el de las personas habilitadas desde la última tanda.
+  - El registro interno guarda lo escrito en los últimos minutos, a veces más si hay poca actividad.
+  - Lo borrado puede recuperarse del disco con herramientas forenses. Por eso conviene un disco cifrado, y destruir la clave al terminar.
+  - Quien opera un servidor puede mirar en vivo. Ver L6.
 - **L8. Los votos cifrados no se borran.** Falta definir cuánto se guardan. Si en el futuro se rompe esta criptografía, por ejemplo con una computadora cuántica, los votos guardados se podrían leer. **Recomendación:** borrarlos en ambos servicios, y en sus copias, después del plazo de reclamos.
 - **L9. Tablas por grupo.** La revisión de a dos tablas es exacta. La de todas juntas es una búsqueda: puede encontrar un problema, no demostrar que no exista. Ver [el diseño](desagregacion.md#límites).
 - **L10. El panel de la demo** tiene las claves de los custodios que simula y puede abrir votos. No se incluye en el ensayo.
@@ -272,6 +287,7 @@ La lista completa de preguntas está en [el plan del piloto](piloto.md#auditorí
 - [ ] Alguien independiente comparó el registro de habilitados con las validaciones del proveedor.
 - [ ] Los servidores ejecutan esta versión del código, sin cambios. **Hoy no hay una forma automática de comprobarlo a distancia:** el auditor necesita acceso.
 - [ ] Los registros del servidor y del proveedor no tienen IP ni horarios de votos.
+- [ ] Los discos de los servidores están cifrados, y está escrito quién destruye la clave al terminar.
 - [ ] Está escrito cuándo se borran los votos cifrados y las copias.
 
 ## Cómo se construyó
@@ -286,5 +302,6 @@ La lista completa de preguntas está en [el plan del piloto](piloto.md#auditorí
 | Refuerzo de custodios | Firmas cruzadas y votos habilitados por identidad |
 | Separación de identidad | Servidores, bases y claves distintos. Registro público |
 | Separación de la página | Tercer servidor y versión que cualquiera comprueba |
+| Orden de llegada | Mezcla de lo que guarda la base, durante la votación y al cierre |
 
 El detalle está en el historial del repositorio (`git log`), en los [requisitos](requisitos.md) y en el [documento de criptografía](../packages/cripto/README.md).

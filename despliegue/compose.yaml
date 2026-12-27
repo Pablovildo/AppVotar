@@ -41,7 +41,10 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     # Los errores de la base no copian las consultas a los registros.
-    command: postgres -c log_min_error_statement=panic -c log_connections=off -c log_disconnections=off
+    # El registro interno (WAL) guarda lo escrito en orden: que sea el mínimo, y que se borre en lugar de reusarse.
+    command: >-
+      postgres -c log_min_error_statement=panic -c log_connections=off -c log_disconnections=off
+      -c wal_level=minimal -c max_wal_senders=0 -c wal_recycle=off -c track_commit_timestamp=off
     environment:
       POSTGRES_PASSWORD: ${CLAVE_BD:?}
       ROL: ${ROL:?}

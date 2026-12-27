@@ -2,6 +2,7 @@
 // Son dos servicios, en servidores y manos distintas. ROL elige cuál es este. La página la publica un tercero: ver despliegue/pagina.yaml.
 //   (sin argumentos)   servidor
 //   estado             cuántas personas llegaron a cada paso, y los códigos de los servicios
+//   mezclar            antes de una copia: borra el orden de llegada. Lo usa despliegue/copiar.sh
 //   invitar <n>        identidad: crea invitaciones y las escribe como CSV
 //   admin              votacion: enlace para crear un administrador
 import { comprobanteDe } from '@appvotar/cripto'
@@ -12,9 +13,12 @@ import { crearAppIdentidad, crearAppVotacion } from './app.ts'
 import { abrirBd } from './bd.ts'
 import { claveDelOtro, clienteDeIdentidad, lectorDeConsultas, leerPedido } from './entre-servicios.ts'
 import { crearInvitaciones } from './identidad/invitaciones.ts'
+import { mezclarHabilitados } from './identidad/servicio.ts'
 import { Simulador } from './identidad/verificador.ts'
 import { clavePublicaHex } from './permisos.ts'
 import { leerClaveDeVotacion, leerSecretos } from './secretos.ts'
+import { prepararVotacion } from './votacion/consultas.ts'
+import { mezclarAbiertas } from './votacion/escrutinio.ts'
 
 const falta = (nombre: string): never => {
   throw new Error(`Falta la variable ${nombre}`)
@@ -63,6 +67,7 @@ function identidad(): Servicio {
   const votacion = claveDelOtro(join(datos, 'votacion.json'), 'votacion', origenVotacion)
   return {
     ordenes: {
+      mezclar: () => mezclarHabilitados(bd, true),
       async invitar() {
         const fichas = await crearInvitaciones(bd, Number(valor))
         console.log(['numero,enlace', ...fichas.map((f, i) => `${i + 1},${origenWeb}/#ensayo=${f}`)].join('\n'))
@@ -99,11 +104,16 @@ function votacion(): Servicio {
   const identidad = claveDelOtro(join(datos, 'identidad.json'), 'identidad', origenIdentidad)
   return {
     ordenes: {
+      async mezclar() {
+        await prepararVotacion(bd)
+        await mezclarAbiertas(bd)
+      },
       async admin() {
         await prepararAdmin(bd)
         console.log(`Enlace de un solo uso, vence en 24 horas:\n${await crearAlta(bd, origenWeb)}`)
       },
       async estado() {
+        await prepararVotacion(bd)
         for (const c of await bd.consultar(
           `SELECT config->>'titulo' AS titulo, estado, (SELECT count(*)::int FROM votos v WHERE v.consulta_id = c.id) AS votos FROM consultas c ORDER BY numero`))
           console.log(`${c.titulo} (${c.estado}): ${c.votos} votos.`)

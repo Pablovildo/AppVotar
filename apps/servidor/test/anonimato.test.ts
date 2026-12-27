@@ -5,8 +5,8 @@ import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { abrirHerramienta } from '@appvotar/custodio'
 import type { Bd } from '../src/bd.ts'
-import { registroDe, seudonimoDe } from '../src/identidad/servicio.ts'
-import { cerrarConsulta } from '../src/votacion/escrutinio.ts'
+import { anotarHabilitado, mezclarHabilitados, registroDe, seudonimoDe } from '../src/identidad/servicio.ts'
+import { armarBloques, borrarOrden, cerrarConsulta, mezclarAbiertas } from '../src/votacion/escrutinio.ts'
 import { traerRegistros } from '../src/votacion/tablas.ts'
 import { preparar } from './ayuda.ts'
 
@@ -77,7 +77,7 @@ describe('lo que guarda cada servicio', () => {
     const v = await columnasDe(t.bdV), i = await columnasDe(t.bdI)
     expect(v.votos).toEqual(['bloque integer', 'comprobante text', 'consulta_id text', 'credencial jsonb', 'seudonimo text', 'voto jsonb'])
     expect(v.bloques).toEqual(['cantidad integer', 'consulta_id text', 'numero integer', 'prueba jsonb', 'resultado jsonb', 'tanda integer'])
-    expect(i.habilitados).toEqual(['consulta_id text', 'seudonimo text'])
+    expect(i.habilitados).toEqual(['consulta_id text', 'mezclado boolean', 'seudonimo text'])
     expect(i.cuentas).toEqual(['ciudad text', 'clave_hash text', 'dni_hmac text', 'email text', 'id bigint', 'nacimiento text', 'provincia text', 'sexo text'])
     // Únicas fechas de identidad: vencimientos de sesiones y trámites, que se borran solos.
     const conFecha = Object.entries(i).flatMap(([tabla, cs]) => cs.filter((c) => /timestamp|date|time/.test(c)).map((c) => `${tabla}.${c}`))
@@ -142,4 +142,86 @@ describe('lo que se publica', () => {
       expect(Object.values(b.resultado.destino as Record<string, number>).reduce((a, n) => a + n)).toBe(b.cantidad)
     }
   })
+})
+
+describe('el orden interno de la base', () => {
+  let o: Awaited<ReturnType<typeof preparar>>
+  beforeAll(async () => { o = await preparar() }, 60_000)
+  afterAll(() => o.cerrar())
+  const llegada = (n: number) => `s${String(n).padStart(4, '0')}`
+  let total = 0
+  /** Llegan de a uno, y cada voto ocupa lugar fuera de la fila, como los reales. */
+  const llegar = async (n: number) => {
+    for (const fin = total + n; total < fin; total++) {
+      await o.bdV.consultar(`INSERT INTO votos (consulta_id, seudonimo, comprobante, voto) VALUES ($1, $2, $2, $3)`,
+        [o.consulta.config.id, llegada(total), JSON.stringify(randomBytes(4000).toString('base64'))])
+      await anotarHabilitado(o.bdI, o.consulta.config.id, llegada(total))
+    }
+  }
+  /** Las tres maneras de leer el orden: número de escritura, lugar en el archivo y número de los datos guardados aparte. */
+  const pistas = async (bd: Bd, tabla: string, donde = 'true') => {
+    const filas = await bd.consultar(`SELECT seudonimo AS s, xmin::text AS escritura FROM ${tabla} WHERE ${donde} ORDER BY ctid`)
+    const escrituras = new Map<string, number>()
+    for (const f of filas) escrituras.set(f.escritura, (escrituras.get(f.escritura) ?? 0) + 1)
+    return { enOrden: enOrden(filas.map((f) => f.s)), menorTanda: Math.min(...escrituras.values()), filas: filas.length }
+  }
+  /** Con orden al azar, cerca de la mitad de los vecinos están en orden. Con el de llegada, todos. */
+  const enOrden = (s: string[]) => s.slice(1).filter((x, i) => x > s[i]!).length / (s.length - 1)
+  const aparte = async () => {
+    const [t] = await o.bdV.consultar(`SELECT reltoastrelid::regclass::text AS t FROM pg_class WHERE relname = 'votos'`)
+    const numeros = await o.bdV.consultar(`SELECT DISTINCT chunk_id FROM ${t!.t}`)
+    return numeros.length
+  }
+
+  it('[O1] sin mezclar, PostgreSQL dice en qué orden votó cada uno: esta es la fuga', async () => {
+    await llegar(99)
+    expect(await pistas(o.bdV, 'votos')).toEqual({ enOrden: 1, menorTanda: 1, filas: 99 })
+    expect(await pistas(o.bdI, 'habilitados')).toEqual({ enOrden: 1, menorTanda: 1, filas: 99 })
+  })
+
+  it('[O2] cada bloque nuevo borra el orden de todos los votos que esperaban, y no pierde ninguno', async () => {
+    await llegar(1)
+    await armarBloques(o.bdV, o.consulta)
+    for (const donde of ['bloque = 1', 'bloque IS NULL']) {
+      const p = await pistas(o.bdV, 'votos', donde)
+      expect(p).toMatchObject({ menorTanda: 50, filas: 50 })
+      expect(Math.abs(p.enOrden - 0.5)).toBeLessThan(0.35)
+    }
+    expect(await aparte()).toBe(100) // No quedan copias viejas.
+    expect((await o.bdV.consultar('SELECT seudonimo FROM votos ORDER BY 1')).map((f) => f.seudonimo)).toEqual(Array.from({ length: 100 }, (_, i) => llegada(i)))
+    expect((await o.bdV.consultar('SELECT seudonimo = comprobante AS bien FROM votos')).every((f) => f.bien)).toBe(true)
+    await mezclarHabilitados(o.bdI)
+    const h = await pistas(o.bdI, 'habilitados')
+    expect(h).toMatchObject({ menorTanda: 100, filas: 100 })
+    expect(Math.abs(h.enOrden - 0.5)).toBeLessThan(0.3)
+  })
+
+  it('[O3] una copia de seguridad tampoco lo guarda', async () => {
+    await llegar(40)
+    await mezclarHabilitados(o.bdI) // Son menos de 50: esperan a la próxima tanda.
+    expect((await pistas(o.bdI, 'habilitados', 'NOT mezclado')).enOrden).toBe(1)
+    await Promise.all([mezclarAbiertas(o.bdV), mezclarHabilitados(o.bdI, true)])
+    expect((await pistas(o.bdV, 'votos', 'bloque IS NULL')).menorTanda).toBe(90)
+    expect((await pistas(o.bdI, 'habilitados')).menorTanda).toBe(40)
+  })
+
+  it.each(['cerrar', 'cancelar'])('[O4] al %s se borra lo que falte, una sola vez, y no se pierde ningún voto', async (como) => {
+    if (como === 'cancelar') {
+      await o.cerrar()
+      o = await preparar()
+      total = 0
+    }
+    await llegar(7)
+    if (como === 'cerrar') await cerrarConsulta(o.bdV, o.consulta)
+    else await o.bdV.consultar(`UPDATE consultas SET estado = 'cancelada'`)
+    await borrarOrden(o.bdV)
+    const p = await pistas(o.bdV, 'votos')
+    expect(p.filas).toBe(total)
+    expect(p.menorTanda).toBeGreaterThanOrEqual(7)
+    expect(await aparte()).toBe(total)
+    const archivo = async () => (await o.bdV.consultar(`SELECT pg_relation_filenode('votos') AS n`))[0]!.n
+    const antes = await archivo()
+    await borrarOrden(o.bdV)
+    expect(await archivo()).toBe(antes)
+  }, 60_000)
 })

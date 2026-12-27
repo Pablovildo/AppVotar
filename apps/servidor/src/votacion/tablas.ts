@@ -5,7 +5,7 @@ import {
 } from '@appvotar/cripto'
 import type { Bd } from '../bd.ts'
 import { Aviso } from '../http.ts'
-import { cerrarVencidas, guardarAval, leerAvales, TABLAS } from './escrutinio.ts'
+import { borrarOrden, cerrarVencidas, guardarAval, leerAvales, TABLAS } from './escrutinio.ts'
 
 /** Lo responde el servicio de identidad, con los grupos chicos ya unidos. */
 export type PedirGrupos = (consulta: Consulta, seudonimos: string[]) => Promise<Tabla[]>
@@ -108,6 +108,7 @@ export const leerRegistro = async (bd: Bd, id: string): Promise<Registro | null>
 
 export async function avanzarCierres(bd: Bd, { pedirGrupos, pedirRegistro }: { pedirGrupos: PedirGrupos; pedirRegistro: PedirRegistro }): Promise<void> {
   await cerrarVencidas(bd)
+  await borrarOrden(bd).catch((e) => console.error('No se pudo borrar el orden de llegada', e?.code ?? e?.name)) // Se intenta de nuevo en unos segundos.
   await traerRegistros(bd, pedirRegistro)
   await prepararPlanes(bd, pedirGrupos)
   await vencerPlanes(bd)

@@ -8,6 +8,8 @@ mkdir "$1"
 destino=$(cd "$1" && pwd)
 cd "$(dirname "$0")"
 rol=$(sed -n 's/^ROL=//p' .env)
+# La copia guarda las filas en su orden interno: primero se borra el orden de llegada.
+docker compose exec -T app npm run -s ensayo -- mezclar
 docker compose exec -T bd pg_dump -U postgres -Fc "$rol" > "$destino/base.dump"
 # Las claves propias y la del otro servicio, que no se vuelve a pedir.
 docker compose exec -T app tar -C /datos -cf - . > "$destino/datos.tar"

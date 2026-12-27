@@ -51,4 +51,19 @@ export async function abrirBd(url?: string, carpeta?: string): Promise<Bd> {
   }
 }
 
+/**
+ * PostgreSQL conserva las versiones viejas de cada fila y un registro interno (WAL) con todo lo que se escribió, en orden.
+ * Reconstruye la tabla en un archivo nuevo y descarta ese registro. Bloquea la tabla mientras dura.
+ */
+export async function borrarRastros(bd: Bd, tabla: 'votos' | 'habilitados'): Promise<void> {
+  await bd.ejecutar(`VACUUM FULL ${tabla}`)
+  try {
+    await bd.consultar('SELECT pg_switch_wal()')
+    await bd.ejecutar('CHECKPOINT')
+  } catch (e: any) {
+    // Los permisos los da despliegue/bases.sh. Sin ellos el registro interno se descarta más tarde.
+    console.error('No se pudo descartar el registro interno de la base', e?.code ?? e?.name)
+  }
+}
+
 export const esRepetido = (error: unknown): boolean => (error as { code?: string })?.code === '23505'

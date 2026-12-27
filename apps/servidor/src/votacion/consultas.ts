@@ -13,7 +13,7 @@ export type Estado = 'borrador' | 'claves' | 'publicada' | 'cerrada' | 'cancelad
 /** Lo que ve el público: "publicada" se abre y se cierra sola según las fechas. */
 export type Fase = 'programada' | 'abierta' | 'cerrando' | 'cerrada' | 'cancelada'
 
-// Sin fechas de votos, orden de llegada, IP ni datos personales.
+// Sin fechas de votos, IP ni datos personales. El orden interno de las filas se mezcla: ver mezclarEspera.
 const ESQUEMA = `
 CREATE TABLE IF NOT EXISTS consultas (
   id text PRIMARY KEY,
@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS votos (
 );
 ALTER TABLE votos DROP COLUMN IF EXISTS orden; -- De versiones anteriores.
 ALTER TABLE votos ADD COLUMN IF NOT EXISTS credencial jsonb; -- La habilitación de identidad, para que la revisen los custodios.
+ALTER TABLE consultas ADD COLUMN IF NOT EXISTS sin_rastros boolean NOT NULL DEFAULT false; -- Terminada, y ya se borró el orden interno.
 CREATE INDEX IF NOT EXISTS votos_del_bloque ON votos (consulta_id, bloque);
 CREATE TABLE IF NOT EXISTS bloques (
   consulta_id text NOT NULL REFERENCES consultas,

@@ -175,6 +175,8 @@ Identidad y votación se copian al terminar el día. La página no guarda datos.
 ./copiar.sh ../../copia-dia-1
 ```
 
+El servicio tiene que estar encendido: antes de copiar, mezcla los votos o las personas para que la copia no guarde el orden de llegada.
+
 La copia incluye las claves del servidor. Guardala fuera de él y no se la des a quien opera el otro.
 
 Para probar que sirve, restaurala **en otra computadora con Docker**, con el mismo proyecto y sin datos:

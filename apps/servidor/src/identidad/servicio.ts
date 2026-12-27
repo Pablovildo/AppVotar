@@ -3,7 +3,7 @@ import { hash, verify } from '@node-rs/argon2'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual, type KeyObject } from 'node:crypto'
 import { codigoDePersona, huella, type Consulta, type Registro, type Requisitos, type Tabla } from '@appvotar/cripto'
-import { esRepetido, type Bd } from '../bd.ts'
+import { borrarRastros, esRepetido, type Bd } from '../bd.ts'
 import { Aviso, configurar, objeto, texto } from '../http.ts'
 import { clavePublicaHex, firmarPermiso, firmarRegistro, habilitar } from '../permisos.ts'
 import { armarTablas, plano, type Votante } from './grupos.ts'
@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS habilitados (
   seudonimo text NOT NULL,
   PRIMARY KEY (consulta_id, seudonimo)
 );
+ALTER TABLE habilitados ADD COLUMN IF NOT EXISTS mezclado boolean NOT NULL DEFAULT false; -- Ver mezclarHabilitados.
 -- Con los servicios separados: la consulta tal como se vio la primera vez.
 CREATE TABLE IF NOT EXISTS consultas_vistas (id text PRIMARY KEY, consulta jsonb NOT NULL);`
 
@@ -100,6 +101,24 @@ const leerHabilitados = async (bd: Bd, id: string): Promise<string[]> =>
 
 export const anotarHabilitado = async (bd: Pick<Bd, 'consultar'>, id: string, seudonimo: string): Promise<void> =>
   void (await bd.consultar('INSERT INTO habilitados (consulta_id, seudonimo) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, seudonimo]))
+
+/**
+ * PostgreSQL numera cada escritura, y ese número dice en qué orden pidió votar cada persona. Por eso las filas nuevas
+ * se vuelven a escribir en tandas de 50 o más, juntas y al azar. Cuando una consulta termina, se mezclan las que falten
+ * y se borran los rastros. `todas`: para hacer una copia de seguridad.
+ */
+export async function mezclarHabilitados(bd: Bd, todas = false): Promise<void> {
+  const [f] = await bd.consultar(
+    `SELECT count(*)::int AS nuevas, coalesce(bool_or((c.consulta->'config'->>'cierra')::timestamptz + interval '1 minute' < now()), false) AS terminada
+     FROM habilitados h LEFT JOIN consultas_vistas c ON c.id = h.consulta_id WHERE NOT mezclado`)
+  const { nuevas, terminada } = f as { nuevas: number; terminada: boolean }
+  if (!nuevas || (nuevas < 50 && !terminada && !todas)) return
+  await bd.consultar(
+    `WITH sacadas AS (DELETE FROM habilitados WHERE NOT mezclado RETURNING *)
+     INSERT INTO habilitados (consulta_id, seudonimo, mezclado) SELECT consulta_id, seudonimo, true FROM sacadas ORDER BY gen_random_uuid()`)
+  if (terminada) await borrarRastros(bd, 'habilitados')
+  else await bd.ejecutar('VACUUM habilitados')
+}
 
 /** Solo después del cierre: antes diría cuánta gente está votando. */
 export async function registroDe(o: Pick<OpcionesIdentidad, 'bd' | 'claveFirma'>, consulta: Consulta): Promise<Registro> {
@@ -141,6 +160,7 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
   const limpiar = async () => {
     await bd.consultar('DELETE FROM tramites WHERE vence < now()')
     await bd.consultar('DELETE FROM sesiones WHERE vence < now()')
+    await mezclarHabilitados(bd)
   }
   const reloj = setInterval(() => void limpiar().catch(() => {}), 10 * 60_000).unref()
   app.addHook('onClose', async () => clearInterval(reloj))
