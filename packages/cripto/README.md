@@ -12,6 +12,7 @@ Prueba técnica del voto secreto: cifra en el dispositivo, suma sin descifrar y 
 4. Cada custodio verifica los votos y sus habilitaciones, y firma el conjunto exacto que aceptó (`Custodio.avalar`).
 5. Cada custodio comprueba las firmas de los demás sobre ese mismo conjunto y recién entonces entrega su parte (`Custodio.abrir`).
 6. Con suficientes partes se obtienen los totales (`combinarApertura`).
+7. Al cierre, identidad firma el registro de personas habilitadas. Cada custodio comprueba que los votos que aceptó estén ahí (`verificarRegistro`, `exigirRegistrados`).
 
 Construcción: ElGamal exponencial sobre ristretto255, pruebas CDS y Chaum-Pedersen, generación de claves Pedersen/Feldman y firmas Ed25519. Son técnicas conocidas; no hay algoritmos propios, pero sí composición propia, que es lo que hay que auditar.
 
@@ -66,7 +67,7 @@ A 1.000 votos por segundo, verificar un millón lleva unos 17 minutos y 30 millo
 
 ## Qué falta
 
-- Un registro público para controlar que el servicio de identidad no invente personas. Los custodios comprueban que cada voto esté habilitado, no que la persona exista.
+- Comprobar que cada persona habilitada exista. El registro dice cuántas son, y alguien tiene que compararlo con las validaciones reales.
 - Revisar la generación de claves a la luz de [este trabajo de 2024](https://eprint.iacr.org/2024/915), que advierte sobre una referencia insegura muy usada en votaciones.
 - Revisar fugas por tiempo de cómputo: los números grandes de JavaScript no operan en tiempo constante.
 - `threshold-elgamal` declara Node 24.14 o superior. Se probó con Node 22 y funciona, pero conviene usar 24.

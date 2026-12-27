@@ -9,7 +9,7 @@ import { inscribirSimulado, pedirInterno, simularCustodios } from './consulta-de
 import { Aviso, configurar, objeto } from './http.ts'
 import { buscarConsulta, FASE, type Invitacion } from './votacion/consultas.ts'
 import { cerrarConsulta } from './votacion/escrutinio.ts'
-import { avanzarCierres, type PedirGrupos } from './votacion/tablas.ts'
+import { avanzarCierres, type PedirGrupos, type PedirRegistro } from './votacion/tablas.ts'
 import { guardarVoto } from './votacion/servicio.ts'
 
 export type OpcionesPanel = {
@@ -21,6 +21,7 @@ export type OpcionesPanel = {
   /** Crea personas inventadas que cumplen los requisitos y devuelve con qué seudónimo votan y qué edad tienen. */
   crearVotantes(consulta: Consulta, cantidad: number): Promise<{ seudonimo: string; edad: number; habilitar(clave: string): string }[]>
   pedirGrupos: PedirGrupos
+  pedirRegistro: PedirRegistro
   servidor?: string
 }
 
@@ -129,7 +130,7 @@ export async function panelDemo(app: FastifyInstance, o: OpcionesPanel): Promise
   // Atajo de la demo: una consulta real solo cierra en su fecha.
   app.post<ConId>('/:id/cierre', ({ params }) => deAUno(async () => {
     await cerrarConsulta(bd, (await buscarConsulta(bd, params.id)).consulta)
-    await avanzarCierres(bd, o.pedirGrupos)
+    await avanzarCierres(bd, o)
     return {}
   }))
 

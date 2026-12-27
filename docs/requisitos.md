@@ -122,6 +122,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 
   Pedir más firmas protege más, pero pueden faltar menos custodios.
 - **Cada voto lleva la firma de identidad.** El dispositivo crea una clave de un solo uso, identidad la habilita y con ella se firma el voto. Los custodios rechazan lo que no esté habilitado. Quien recibe los votos no puede fabricar uno, ni votar por quien se ausentó.
+- **Identidad rinde cuentas al cierre.** Publica una lista firmada con un código por cada persona que habilitó, que no dice quién es. Cada custodio comprueba que todos los votos que firmó estén en ella. Antes del cierre no se publica ni la cantidad, porque diría cuánta gente está votando. Para hacerla, identidad guarda **quién** pidió votar, sin la hora. No sabe qué votó.
 - **Un custodio no abre dos conjuntos que se superpongan.** Por la misma razón, debe recordar para siempre qué votos ya firmó.
 - **Los votos de un bloque se eligen al azar entre los que esperan.** Quien vio votar a alguien no sabe en qué bloque está.
 - **La composición de un bloque se fija una sola vez.** Si se recalculara, un voto demorado podría entrar en un bloque ya abierto y la diferencia lo revelaría.
@@ -134,7 +135,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 - **Presión o compra de votos:** al votar desde casa, alguien puede mirar la pantalla. El comprobante sin opción lo dificulta, no lo impide.
 - **Celular infectado:** un programa malicioso puede ver o cambiar el voto antes del cifrado.
 - **Página alterada:** el código que cifra el voto lo entrega el servidor. Quien lo controla podría enviarle a una persona una página modificada que revele su voto. Es un límite de toda votación por web. Se reduce separando quién publica la página de quién opera la votación y publicando la huella de cada versión.
-- **Votantes falsos:** un operador deshonesto podría inventar identidades. No solo cambia el total: **también debilita el secreto**. Si 49 votos de un bloque de 50 son suyos, por resta conoce el que falta. El mínimo de 50 protege frente al público, no frente a quien puede fabricar votantes. Quien opera solo la votación no puede: los custodios exigen la firma de identidad en cada voto. **Quien controla identidad, sí**, y hoy las dos cosas comparten servidor. Se reduce poniendo identidad en manos independientes, con un registro público y auditoría externa.
+- **Votantes falsos:** un operador deshonesto podría inventar identidades. No solo cambia el total: **también debilita el secreto**. Si 49 votos de un bloque de 50 son suyos, por resta conoce el que falta. El mínimo de 50 protege frente al público, no frente a quien puede fabricar votantes. Quien opera solo la votación no puede: los custodios exigen la firma de identidad en cada voto. **Quien controla identidad, sí**, pero al cierre tiene que publicar a cuántas personas habilitó, y ese número se puede comparar con las validaciones reales. El registro permite detectarlo, no lo impide: alguien independiente tiene que hacer la comparación. Si identidad y votación están en las mismas manos, la protección desaparece.
 - **Resultado unánime:** si al cierre todos votaron igual, el total lo dice. No hay cifrado que lo evite.
 - **Tablas sin abrir:** si los custodios no abren las tablas en 30 días, se borran, para no conservar a qué grupo pertenece cada voto.
 - **Grupos chicos:** con pocos votos, un resultado casi unánime dice mucho sobre cada persona, por más cifrado que haya.
@@ -142,7 +143,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 ## 7. Seguridad
 
 - **RS-01** Usar bibliotecas criptográficas revisadas. No inventar algoritmos ni protocolos.
-- **RS-02** Separar identidad y votación en servicios, bases y permisos distintos.
+- **RS-02** Separar identidad y votación en servidores, bases, claves y dominios distintos, a cargo de personas distintas. Los datos de la persona van del navegador a identidad, sin pasar por votación. Los pedidos entre servicios van firmados, y cada uno guarda la clave del otro la primera vez.
 - **RS-03** Guardar el DNI protegido con una clave externa a la base. Un hash simple se revierte probando todos los números de DNI.
 - **RS-04** No registrar IP, hora exacta ni identificadores junto al voto, tampoco en balanceadores, monitoreo o servicios externos.
 - **RS-05** Guardar contraseñas con Argon2id. Los códigos por email vencen rápido, sirven una vez y tienen intentos limitados.

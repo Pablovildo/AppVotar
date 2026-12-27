@@ -1,4 +1,4 @@
-import type { ConfigConsulta, Consulta, Dimension, PruebaDeBloque, Requisitos, VotoFirmado } from '@appvotar/cripto'
+import type { ConfigConsulta, Consulta, Dimension, PruebaDeBloque, Registro, Requisitos, VotoFirmado } from '@appvotar/cripto'
 
 /** El servidor respondió que no. El mensaje se puede mostrar tal cual. */
 export class ErrorApi extends Error {
@@ -13,11 +13,17 @@ export class SinConexion extends Error {
   }
 }
 
+/** Dirección del servicio de identidad. Vacía: la misma de la página. Se decide al compilar. */
+const IDENTIDAD: string = import.meta.env.VITE_IDENTIDAD ?? ''
+
 export async function pedir<T>(ruta: string, cuerpo?: object, metodo = cuerpo ? 'POST' : 'GET'): Promise<T> {
+  // Identidad puede estar en otro servidor: los datos de la persona no pasan por el que recibe los votos.
+  const aIdentidad = IDENTIDAD && ruta.startsWith('identidad/')
   let r: Response
   let datos: any
   try {
-    r = await fetch(`/api/${ruta}`, {
+    r = await fetch(`${aIdentidad ? IDENTIDAD : ''}/api/${ruta}`, {
+      ...(aIdentidad && { credentials: 'include' as const }),
       method: metodo,
       ...(cuerpo && { body: JSON.stringify(cuerpo), headers: { 'content-type': 'application/json' } }),
       signal: AbortSignal.timeout(30_000),
@@ -34,6 +40,8 @@ export type Fase = 'programada' | 'abierta' | 'cerrando' | 'cerrada' | 'cancelad
 export type Resumen = { id: string; titulo: string; descripcion: string; organizador: string; abre: string; cierra: string; requisitos: Requisitos; desagregacion: ConfigConsulta['desagregacion']; fase: Fase; motivo: string | null }
 export type Resultados = {
   titulo: string; grupos: Grupos | null; fase: Fase; motivo: string | null; huella: string; custodios: string[]; tamanioBloque: number; umbral: number; avales: number; contados: number; enEspera: number
+  /** Personas que habilitó identidad. Se sabe después del cierre. */
+  habilitados: number | null
   preguntas: { id: string; texto: string; opciones: { nombre: string; votos: number }[] }[]
 }
 export type Comprobantes = { consulta: Consulta; fase: Fase; pruebas: PruebaDeBloque[]; contados: string[]; pendientes: string[] }
@@ -66,6 +74,7 @@ export const api = {
   consulta: (id: string) => pedir<{ consulta: Consulta; fase: Fase }>(`votacion/consultas/${encodeURIComponent(id)}`),
   comprobantes: (id: string) =>
     pedir<Comprobantes>(`votacion/consultas/${encodeURIComponent(id)}/comprobantes`),
+  registro: (id: string) => pedir<{ registro: Registro | null }>(`votacion/consultas/${encodeURIComponent(id)}/registro`),
   resultados: (id: string) => pedir<Resultados>(`votacion/consultas/${encodeURIComponent(id)}/resultados`),
   paneles: () => pedir<{ id: string; titulo: string }[]>('demo/'),
   panel: (id: string) => pedir<Panel>(`demo/${id}`),

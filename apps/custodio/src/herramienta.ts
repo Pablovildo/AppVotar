@@ -1,8 +1,9 @@
 // Corre en el equipo del custodio. Desconfía del servidor: usa su propia copia de la consulta.
 import '@appvotar/cripto/rapido'
 import {
+  exigirRegistrados, PLAN, verificarRegistro,
   combinarPartes, congelarConsulta, Custodio, generarAporte, huella, validarConfig,
-  type AporteClave, type Aval, type ConfigConsulta, type Consulta, type Memoria, type Tabla, type VotoFirmado,
+  type AporteClave, type Aval, type ConfigConsulta, type Consulta, type Memoria, type Registro, type Tabla, type VotoFirmado,
 } from '@appvotar/cripto'
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -163,16 +164,17 @@ export async function abrirHerramienta(archivo: string, pedirPropio?: Pedir) {
     const pedir = pedirPropio ?? porHttp(d.servidor)
     if (d.invitacion) throw new Error('Falta terminar la inscripción. Repetí el comando con el enlace de invitación')
     let custodio: Promise<Custodio> | undefined
+    const memoria = memoriaEnArchivo(`${archivo}.abiertos`, {
+      leer: () => d.anotadas,
+      guardar: (s) => {
+        d.anotadas = s
+        guardar(archivo, d)
+      },
+    })
     const conClave = () => {
       if (!d.consulta) throw new Error('La clave todavía no está lista')
       return (custodio ??= Custodio.crear(
-        d.numero, d.consulta, d.partes.map((p) => ({ ...p, valor: BigInt(p.valor) })), d.claveFirma, memoriaEnArchivo(`${archivo}.abiertos`, {
-          leer: () => d.anotadas,
-          guardar: (s) => {
-            d.anotadas = s
-            guardar(archivo, d)
-          },
-        })))
+        d.numero, d.consulta, d.partes.map((p) => ({ ...p, valor: BigInt(p.valor) })), d.claveFirma, memoria))
     }
 
     const sinFirmar = (avales: Aval[]) => d.config.nombresCustodios.filter((_, i) => !avales.some((a) => a.custodio === i + 1))
@@ -194,6 +196,7 @@ export async function abrirHerramienta(archivo: string, pedirPropio?: Pedir) {
       numero: d.numero,
       nombre: d.config.nombresCustodios[d.numero - 1]!,
       titulo: d.config.titulo,
+      cierra: new Date(d.config.cierra),
       get claveLista() {
         return d.consulta !== undefined
       },
@@ -254,6 +257,19 @@ export async function abrirHerramienta(archivo: string, pedirPropio?: Pedir) {
           abrir: elegir((b) => firmado(b.avales) && listo(b.avales)),
           faltan: d.config.nombresCustodios.filter((n) => esperan.some((b) => sinFirmar(b.avales).includes(n))),
         }
+      },
+      /**
+       * Controla el registro de identidad contra todos los votos que este custodio firmó. `null`: todavía no se publicó.
+       * `votos` son los que firmó este custodio; `personas`, las que identidad dice haber habilitado.
+       */
+      async registro(): Promise<{ personas: number; votos: number } | null> {
+        if (!d.consulta) return null
+        const { registro } = (await pedir('custodio/registro', d.ficha)) as { registro: Registro | null }
+        if (!registro) return null
+        verificarRegistro(d.consulta, registro)
+        const votos = [...new Set((await memoria.leer()).map(([v]) => v))].filter((v) => v !== PLAN)
+        exigirRegistrados(d.consulta, registro, votos)
+        return { personas: registro.personas.length, votos: votos.length }
       },
       /** Paso 1: verifica los votos y firma que acepta ese conjunto y ningún otro que se superponga. */
       async firmar(bloque: BloquePendiente): Promise<void> {

@@ -1,4 +1,5 @@
 # Ensayo con DNI inventados. No usar con datos reales. Ver docs/ensayo.md.
+# Se instala dos veces, en servidores distintos: identidad en uno y votación en el otro. Lo decide ROL, en .env.
 name: appvotar-ensayo
 services:
   web:
@@ -16,6 +17,8 @@ services:
     build:
       context: ..
       dockerfile: despliegue/Dockerfile
+      args:
+        IDENTIDAD: https://${DOMINIO_IDENTIDAD:?}
     restart: unless-stopped
     init: true
     read_only: true
@@ -23,9 +26,10 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      ORIGEN: https://${DOMINIO}
-      BD_IDENTIDAD: postgres://identidad:${CLAVE_IDENTIDAD:?}@bd/identidad
-      BD_VOTACION: postgres://votacion:${CLAVE_VOTACION:?}@bd/votacion
+      ROL: ${ROL:?}
+      ORIGEN_IDENTIDAD: https://${DOMINIO_IDENTIDAD:?}
+      ORIGEN_VOTACION: https://${DOMINIO_VOTACION:?}
+      BD: postgres://${ROL}:${CLAVE_SERVICIO:?}@bd/${ROL}
       DATOS: /datos
       HOST: 0.0.0.0
       PROXIES: "1"
@@ -40,8 +44,8 @@ services:
     command: postgres -c log_min_error_statement=panic -c log_connections=off -c log_disconnections=off
     environment:
       POSTGRES_PASSWORD: ${CLAVE_BD:?}
-      CLAVE_IDENTIDAD: ${CLAVE_IDENTIDAD:?}
-      CLAVE_VOTACION: ${CLAVE_VOTACION:?}
+      ROL: ${ROL:?}
+      CLAVE_SERVICIO: ${CLAVE_SERVICIO:?}
     volumes:
       - ./bases.sh:/docker-entrypoint-initdb.d/bases.sh:ro
       - base:/var/lib/postgresql/data

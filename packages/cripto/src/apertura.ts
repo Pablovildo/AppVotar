@@ -89,7 +89,7 @@ export async function sumarTablas(consulta: Consulta, votos: readonly Voto[], ta
 }
 
 /** Clave con la que la memoria del custodio recuerda el único plan de tablas que aceptó. */
-const PLAN = '*plan*'
+export const PLAN = '*plan*'
 
 const idApertura = (votos: readonly Voto[]) => huella(votos.map(huella).sort())
 const idPlan = (aperturas: readonly string[], tablas: readonly Tabla[]) => huella({ bloques: [...aperturas].sort(), tablas })

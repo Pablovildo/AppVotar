@@ -1,15 +1,17 @@
 import cookie from '@fastify/cookie'
 import { hash, verify } from '@node-rs/argon2'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import type { KeyObject } from 'node:crypto'
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { huella, type Consulta, type Requisitos, type Tabla } from '@appvotar/cripto'
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual, type KeyObject } from 'node:crypto'
+import { codigoDePersona, huella, type Consulta, type Registro, type Requisitos, type Tabla } from '@appvotar/cripto'
 import { esRepetido, type Bd } from '../bd.ts'
 import { Aviso, configurar, objeto, texto } from '../http.ts'
-import { firmarPermiso, habilitar } from '../permisos.ts'
+import { clavePublicaHex, firmarPermiso, firmarRegistro, habilitar } from '../permisos.ts'
 import { armarTablas, plano, type Votante } from './grupos.ts'
 import { abrirInvitacion, emailDe, ESQUEMA_INVITACIONES } from './invitaciones.ts'
 import type { Persona, VerificadorIdentidad } from './verificador.ts'
+
+/** `cerrada`: ya nadie más puede ser habilitado. Puede tardar un poco más que la hora de cierre. */
+export type ConsultaVista = { consulta: Consulta; abierta: boolean; cerrada: boolean }
 
 export type OpcionesIdentidad = {
   bd: Bd
@@ -24,7 +26,9 @@ export type OpcionesIdentidad = {
   /** Solo ensayo: la identidad sale de la invitación y no se acepta ningún dato propio. */
   soloInvitados?: boolean
   /** Dato público de la consulta. Este servicio no accede a la base de votación. */
-  leerConsulta(consulta: string): Promise<{ huella: string; requisitos: Requisitos } | null>
+  leerConsulta(consulta: string): Promise<ConsultaVista | null>
+  /** Con los servicios separados: comprueba quién pide los grupos y devuelve la huella de lo que firmó. */
+  leerPedido?(permiso: string): Promise<string>
   maximoPorMinuto?: number
 }
 
@@ -56,7 +60,15 @@ CREATE INDEX IF NOT EXISTS sesiones_de_cuenta ON sesiones (cuenta_id);
 CREATE INDEX IF NOT EXISTS sesiones_vencidas ON sesiones (vence);
 CREATE INDEX IF NOT EXISTS tramites_de_cuenta ON tramites (cuenta_id);
 CREATE INDEX IF NOT EXISTS tramites_vencidos ON tramites (vence);
-CREATE TABLE IF NOT EXISTS tablas_entregadas (consulta_id text PRIMARY KEY, lista text NOT NULL);`
+CREATE TABLE IF NOT EXISTS tablas_entregadas (consulta_id text PRIMARY KEY, lista text NOT NULL);
+-- A quién se habilitó para votar. Sin hora. Al cierre se publica cuántas personas son.
+CREATE TABLE IF NOT EXISTS habilitados (
+  consulta_id text NOT NULL,
+  seudonimo text NOT NULL,
+  PRIMARY KEY (consulta_id, seudonimo)
+);
+-- Con los servicios separados: la consulta tal como se vio la primera vez.
+CREATE TABLE IF NOT EXISTS consultas_vistas (id text PRIMARY KEY, consulta jsonb NOT NULL);`
 
 const COOKIE = 'sesion'
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -83,12 +95,26 @@ export function motivoDeRechazo(r: Requisitos, p: Pick<Persona, 'nacimiento' | '
   return null
 }
 
+const leerHabilitados = async (bd: Bd, id: string): Promise<string[]> =>
+  (await bd.consultar('SELECT seudonimo FROM habilitados WHERE consulta_id = $1', [id])).map((f) => f.seudonimo)
+
+export const anotarHabilitado = async (bd: Pick<Bd, 'consultar'>, id: string, seudonimo: string): Promise<void> =>
+  void (await bd.consultar('INSERT INTO habilitados (consulta_id, seudonimo) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, seudonimo]))
+
+/** Solo después del cierre: antes diría cuánta gente está votando. */
+export async function registroDe(o: Pick<OpcionesIdentidad, 'bd' | 'claveFirma'>, consulta: Consulta): Promise<Registro> {
+  const personas = (await leerHabilitados(o.bd, consulta.config.id)).map((s) => codigoDePersona(consulta.huella, s)).sort()
+  return firmarRegistro(o.claveFirma, consulta.huella, personas)
+}
+
 /**
  * Reparte a quienes votaron en grupos ya unidos: el dato exacto no sale de acá.
  * Responde una sola lista de votantes por consulta, para que nadie averigüe datos preguntando de a poco.
  */
 export async function gruposDe(o: Pick<OpcionesIdentidad, 'bd' | 'claveSeudonimos'>, consulta: Consulta, seudonimos: readonly string[]): Promise<Tabla[]> {
   const { id, cierra, desagregacion } = consulta.config
+  const habilitados = new Set(await leerHabilitados(o.bd, id))
+  if (!seudonimos.every((s) => habilitados.has(s))) throw new Error('Hay votos de personas que no se habilitaron')
   const lista = huella([...seudonimos].sort())
   await o.bd.consultar('INSERT INTO tablas_entregadas (consulta_id, lista) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, lista])
   const [previa] = await o.bd.consultar('SELECT lista FROM tablas_entregadas WHERE consulta_id = $1', [id])
@@ -273,16 +299,59 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
     '/permiso', { schema: { body: { ...objeto({ consulta: texto(64), clave: texto(64, { pattern: '^[0-9a-f]{64}$' }) }), required: ['consulta'] } } },
     async (pedido) => {
       const cuenta = await cuentaActual(pedido)
-      const consulta = await o.leerConsulta(pedido.body.consulta)
-      if (!consulta) throw new Aviso(404, 'No encontramos esa consulta.')
-      const motivo = motivoDeRechazo(consulta.requisitos, cuenta as Pick<Persona, 'nacimiento' | 'ciudad' | 'provincia'>)
+      const vista = await o.leerConsulta(pedido.body.consulta)
+      if (!vista) throw new Aviso(404, 'No encontramos esa consulta.')
+      const { consulta } = vista
+      const motivo = motivoDeRechazo(consulta.config.requisitos, cuenta as Pick<Persona, 'nacimiento' | 'ciudad' | 'provincia'>)
       if (motivo) throw new Aviso(403, motivo, 'no-habilitado')
       const seudonimo = seudonimoDe(o.claveSeudonimos, cuenta.dni_hmac, pedido.body.consulta)
       const { clave } = pedido.body
+      if (clave) {
+        if (!vista.abierta) throw new Aviso(409, 'La consulta no está recibiendo votos.', 'cerrada')
+        // Se anota antes de firmar: no puede haber un voto habilitado que falte en el registro.
+        await anotarHabilitado(bd, consulta.config.id, seudonimo)
+      }
       return {
         seudonimo, permiso: await firmarPermiso(o.claveFirma, { consulta: pedido.body.consulta, seudonimo }),
         // Solo cuando la persona está por votar. Sirve únicamente a quien tenga la otra mitad de esa clave.
         ...(clave && { habilitacion: habilitar(o.claveFirma, consulta.huella, seudonimo, clave) }),
       }
     })
+
+  app.get('/clave', async () => ({ publica: clavePublicaHex(o.claveFirma) }))
+
+  const registros = new Map<string, Promise<string>>()
+  app.get<{ Params: { id: string } }>('/registro/:id', async ({ params: { id } }, respuesta) => {
+    const vista = await o.leerConsulta(id)
+    if (!vista?.cerrada) throw new Aviso(404, 'El registro se publica cuando la consulta cierra.')
+    let r = registros.get(id)
+    if (!r) {
+      if (registros.size >= 20) registros.clear()
+      registros.set(id, (r = registroDe(o, vista.consulta).then((x) => JSON.stringify(x))))
+      r.catch(() => registros.delete(id))
+    }
+    return respuesta.type('application/json; charset=utf-8').send(await r)
+  })
+
+  const { leerPedido } = o
+  if (leerPedido) {
+    const firmados = new WeakMap<FastifyRequest, string>()
+    app.post<{ Body: { consulta: string; seudonimos: string[] } }>('/grupos', {
+      bodyLimit: 64 * 1024 * 1024,
+      schema: { body: objeto({ consulta: texto(64), seudonimos: { type: 'array', items: texto(64), maxItems: 1_000_000 } }) },
+      // La firma se comprueba antes de leer el cuerpo: un desconocido no puede mandar megas.
+      onRequest: async (pedido) => {
+        const permiso = /^Bearer (\S{1,1000})$/.exec(pedido.headers.authorization ?? '')?.[1] ?? ''
+        await leerPedido(permiso).then((h) => firmados.set(pedido, h), () => {
+          throw new Aviso(401, 'El pedido no está firmado por el servicio de votación.')
+        })
+      },
+    }, async (pedido) => {
+      if (firmados.get(pedido) !== huella(pedido.body)) throw new Aviso(401, 'La firma es de otro pedido.')
+      const vista = await o.leerConsulta(pedido.body.consulta)
+      if (!vista) throw new Aviso(404, 'No encontramos esa consulta.')
+      if (!vista.cerrada) throw new Aviso(409, 'Los grupos se entregan cuando la consulta cierra.')
+      return { tablas: await gruposDe(o, vista.consulta, pedido.body.seudonimos) }
+    })
+  }
 }

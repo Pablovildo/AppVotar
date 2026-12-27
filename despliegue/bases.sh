@@ -1,11 +1,8 @@
 #!/bin/sh
-# Una base y un usuario por servicio. Ninguno puede entrar a la base del otro.
+# Solo la base de este servicio, con un usuario que no administra el motor.
 set -eu
-for s in identidad votacion; do
-  [ "$s" = identidad ] && clave=$CLAVE_IDENTIDAD || clave=$CLAVE_VOTACION
-  psql -v ON_ERROR_STOP=1 -U postgres <<SQL
-CREATE USER $s PASSWORD '$clave';
-CREATE DATABASE $s OWNER $s;
-REVOKE CONNECT ON DATABASE $s FROM PUBLIC;
+psql -v ON_ERROR_STOP=1 -U postgres <<SQL
+CREATE USER $ROL PASSWORD '$CLAVE_SERVICIO';
+CREATE DATABASE $ROL OWNER $ROL;
+REVOKE CONNECT ON DATABASE $ROL FROM PUBLIC;
 SQL
-done

@@ -68,9 +68,18 @@ try {
       console.log(`Clave lista. Huella de la consulta: ${codigoCorto(e.huella)}`)
       const rechazados = new Set<number>()
       let sinTablas = false
+      let controlados = -1
+      /** Si algo no coincide lanza un error, y no se firma ni se abre nada más. */
+      const controlar = async () => {
+        const r = await h.registro()
+        if (!r || r.votos === controlados) return
+        controlados = r.votos
+        console.log(`\nControl de identidad: declaró ${r.personas} personas habilitadas, y los ${r.votos} votos que firmaste son de personas de esa lista.\nAnotá ese ${r.personas} y pedile a quien organiza que lo explique: no puede superar a las personas invitadas o validadas.`)
+      }
       /** Hace todo lo posible con lo que hay. Devuelve a quiénes hay que esperar. */
       const avanzar = async (): Promise<string[]> => {
         for (;;) {
+          await controlar()
           let hizo = false
           const p = await h.pendientes()
           for (const b of p.abrir) {
@@ -109,6 +118,7 @@ try {
       }
       let faltan = await avanzar()
       if (!faltan.length) console.log('No tenés nada más para hacer por ahora.')
+      if (controlados < 0 && h.cierra < new Date()) console.log('Falta el registro de identidad, que sale unos minutos después del cierre. Volvé a ejecutar este comando más tarde. Si al día siguiente sigue faltando, avisá a los demás custodios.')
       let avisado = ''
       while (faltan.length) {
         const quienes = faltan.join(', ')

@@ -2,10 +2,10 @@ import type { Consulta, Tabla } from '@appvotar/cripto'
 import { abrirHerramienta } from '@appvotar/custodio'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { armarTablas, type Votante } from '../src/identidad/grupos.ts'
-import { gruposDe } from '../src/identidad/servicio.ts'
+import { gruposDe, registroDe } from '../src/identidad/servicio.ts'
 import { cerrarConsulta } from '../src/votacion/escrutinio.ts'
 import { guardarVoto } from '../src/votacion/servicio.ts'
-import { leerGrupos, prepararPlanes, vencerPlanes, type PedirGrupos } from '../src/votacion/tablas.ts'
+import { leerGrupos, prepararPlanes, traerRegistros, vencerPlanes, type PedirGrupos } from '../src/votacion/tablas.ts'
 import { preparar } from './ayuda.ts'
 
 const TODAS = { dimensiones: ['sexo', 'edad', 'provincia', 'ciudad'] as const, minimo: 50 }
@@ -102,6 +102,22 @@ describe('de punta a punta', () => {
     expect(JSON.stringify(await grupos())).not.toContain(votos[0]!.seudonimo)
     expect(await conCustodio(3, (h) => h.tablas())).toBeNull()
   }, 60_000)
+
+  it('cada custodio comprueba que los votos que firmó son de personas del registro de identidad', async () => {
+    const traer = async () => {
+      await t.bdV.consultar('DELETE FROM registros')
+      await traerRegistros(t.bdV, (c) => registroDe({ bd: t.bdI, claveFirma: t.firma.privateKey }, c))
+    }
+    await t.bdV.consultar('DELETE FROM registros')
+    expect(await conCustodio(1, (h) => h.registro())).toBeNull()
+    await traer()
+    expect(await conCustodio(1, (h) => h.registro())).toEqual({ personas: 160, votos: 160 })
+    // Identidad esconde a alguien que votó.
+    await t.bdI.consultar('DELETE FROM habilitados WHERE seudonimo = $1', [votos[0]!.seudonimo])
+    await traer()
+    await expect(conCustodio(1, (h) => h.registro())).rejects.toThrow('no figura en el registro')
+    await t.bdI.consultar('INSERT INTO habilitados VALUES ($1, $2)', [consulta.config.id, votos[0]!.seudonimo])
+  }, 30_000)
 
   it('identidad responde por una sola lista de votantes', async () => {
     await expect(pedirGrupos(consulta, votos.slice(0, 60).map((v) => v.seudonimo))).rejects.toThrow('otra lista')

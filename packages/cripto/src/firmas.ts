@@ -16,7 +16,7 @@ export const publicaDe = (privada: string): string => bytesToHex(ed25519.getPubl
 export const esClavePublica = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
 
 /** El tipo va adentro de lo firmado: una firma no sirve para otra cosa. */
-const mensaje = (tipo: string, ...datos: (string | number)[]) => utf8ToBytes(canonico([`${VERSION}/${tipo}`, ...datos]))
+export const mensaje = (tipo: string, ...datos: (string | number)[]) => utf8ToBytes(canonico([`${VERSION}/${tipo}`, ...datos]))
 const firmar = (privada: string, m: Uint8Array) => bytesToHex(ed25519.sign(m, hexToBytes(privada)))
 
 type Comprobar = (publica: string, m: Uint8Array, firma: string) => boolean
@@ -24,7 +24,7 @@ const conBiblioteca: Comprobar = (publica, m, firma) => ed25519.verify(hexToByte
 let comprobar = conBiblioteca
 /** En Node se usa la verificación del sistema, unas 20 veces más rápida. Ver rapido.ts. */
 export const usarComprobador = (f: Comprobar | undefined): void => void (comprobar = f ?? conBiblioteca)
-const vale: Comprobar = (publica, m, firma) => {
+export const firmaValida: Comprobar = (publica, m, firma) => {
   try {
     return esClavePublica(publica) && /^[0-9a-f]{128}$/.test(firma) && comprobar(publica, m, firma)
   } catch {
@@ -50,8 +50,8 @@ export const firmarVoto = (consulta: Consulta, voto: Voto, clave: ClaveDeFirma, 
   ({ voto, credencial: { clave: clave.publica, habilitacion, firma: firmar(clave.privada, mensajeVoto(consulta, voto)) } })
 
 export function verificarCredencial(consulta: Consulta, { voto, credencial: c }: VotoFirmado): boolean {
-  return !!c && vale(consulta.config.habilita, mensajeHabilitacion(consulta.huella, voto.id, c.clave), c.habilitacion) &&
-    vale(c.clave, mensajeVoto(consulta, voto), c.firma)
+  return !!c && firmaValida(consulta.config.habilita, mensajeHabilitacion(consulta.huella, voto.id, c.clave), c.habilitacion) &&
+    firmaValida(c.clave, mensajeVoto(consulta, voto), c.firma)
 }
 
 // --- Avales de los custodios.
@@ -68,7 +68,7 @@ export const firmarAval = (consulta: Consulta, tipo: TipoDeAval, custodio: numbe
 
 export function verificarAval(consulta: Consulta, tipo: TipoDeAval, apertura: string, a: Aval): boolean {
   const publica = consulta.aportes[a.custodio - 1]?.firma
-  return publica !== undefined && a.apertura === apertura && vale(publica, mensajeAval(consulta, tipo, a.custodio, apertura), a.firma)
+  return publica !== undefined && a.apertura === apertura && firmaValida(publica, mensajeAval(consulta, tipo, a.custodio, apertura), a.firma)
 }
 
 /** Lanza un error si no hay suficientes custodios distintos que hayan firmado exactamente este conjunto. */

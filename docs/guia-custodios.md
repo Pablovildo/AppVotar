@@ -33,7 +33,7 @@ Háganlo todos los custodios en la misma llamada.
    node custodio.mjs "ENLACE" mi-clave.json
    ```
 
-2. Leé los datos de la consulta: preguntas, fechas, quién participa, tamaño de los bloques y tablas. Compará también el **código del servicio de identidad** con el que te dieron por teléfono. Si todo coincide, escribí `s` y Enter.
+2. Leé los datos de la consulta: preguntas, fechas, quién participa, tamaño de los bloques y tablas. Compará también el **código del servicio de identidad** con el que te dio por teléfono **quien opera identidad**. Si todo coincide, escribí `s` y Enter.
 3. Cuando todos hayan hecho el paso anterior, ejecutá:
 
    ```bash
@@ -70,6 +70,10 @@ Si todavía faltan firmas, te dice de quiénes. **Podés dejar la ventana abiert
 
 Después del cierre pasa lo mismo con las tablas por grupo. Mirá que ningún grupo tenga menos personas que el mínimo anunciado. Vas a poder firmar un solo conjunto de tablas.
 
+### Controlar a identidad
+
+Unos minutos después del cierre, la herramienta muestra a cuántas personas habilitó el servicio de identidad y comprueba que los votos que firmaste sean de ellas. **Ese número lo tenés que controlar vos:** comparalo con las personas invitadas o validadas. Puede ser mayor que la cantidad de votos, porque hay quien empieza y no termina. Si supera a las personas invitadas, avisá a los demás custodios antes de dar por buenos los resultados.
+
 ## Si algo falla
 
 | Mensaje | Qué hacer |
@@ -81,5 +85,8 @@ Después del cierre pasa lo mismo con las tablas por grupo. Mirá que ningún gr
 | Algún voto ya se contó en otra apertura | No insistas. Avisá a los demás custodios |
 | Faltan firmas de otros custodios | Si la herramienta decía que ya estaban todas, no sigas y avisá: alguien pudo haber visto otros votos |
 | Hay un voto sin una habilitación válida | No sigas. Avisá a los demás custodios: hay un voto que el servicio de identidad no autorizó |
+| Hay un voto de alguien que no figura en el registro | No sigas. Avisá a los demás custodios: identidad no declaró a alguien que votó |
+| El registro de personas habilitadas no es válido | No sigas. Avisá: alguien cambió el registro o no lo firmó identidad |
+| Falta el registro de identidad | Es normal unos minutos después del cierre. Si al día siguiente sigue igual, avisá |
 | Esta credencial ya se está usando en otra ventana | Cerrá la otra terminal |
 | No se pudo conectar | Revisá tu conexión y repetí el comando. No se pierde nada |

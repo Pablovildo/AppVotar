@@ -12,9 +12,16 @@ import {
   buscarConsulta, confirmarClave, custodioPorFicha, FASE, inscribirCustodio, leerCeremonia, leerInvitacion, prepararVotacion, recibirSobres,
 } from './consultas.ts'
 import { armarBloques, bloquesParaCustodio, leerComprobantes, leerResultados, recibirAval, recibirParte, votosDelBloque } from './escrutinio.ts'
-import { avanzarCierres, leerGrupos, planParaCustodio, recibirAvalDelPlan, recibirPartesDelPlan, type PedirGrupos } from './tablas.ts'
+import { avanzarCierres, leerGrupos, leerRegistro, planParaCustodio, recibirAvalDelPlan, recibirPartesDelPlan, type PedirGrupos, type PedirRegistro } from './tablas.ts'
 
-export type OpcionesVotacion = { bd: Bd; pedirGrupos: PedirGrupos; clavePermisos: KeyObject; maximoPorMinuto?: number }
+export type OpcionesVotacion = {
+  bd: Bd; pedirGrupos: PedirGrupos; pedirRegistro: PedirRegistro
+  /** Clave pública de identidad: con ella se comprueban los permisos. */
+  clavePermisos: KeyObject
+  /** Clave pública propia, para que identidad reconozca los pedidos. Solo con los servicios separados. */
+  clavePropia?: string
+  maximoPorMinuto?: number
+}
 
 const lista = (items: object, maxItems: number) => ({ type: 'array', items, minItems: 1, maxItems })
 const HEX = texto(64, { pattern: '^[0-9a-f]+$' })
@@ -75,7 +82,7 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
   const vencidas = async () => {
     if (cerrando) return
     cerrando = true
-    await avanzarCierres(bd, o.pedirGrupos).catch((e) => console.error('No se pudo cerrar una consulta', e?.code ?? e?.name))
+    await avanzarCierres(bd, o).catch((e) => console.error('No se pudo cerrar una consulta', e?.code ?? e?.name))
     cerrando = false
   }
   const reloj = setInterval(() => void vencidas(), 10_000).unref()
@@ -110,7 +117,7 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
   const compartir = async (respuesta: FastifyReply, id: string, que: string, armar: (c: Awaited<ReturnType<typeof buscar>>) => Promise<object>) => {
     const c = await buscar(id)
     const [v] = await bd.consultar(
-      `SELECT count(*) AS bloques, count(tanda) AS publicados, (SELECT count(*) FROM planes WHERE consulta_id = $1) AS planes,
+      `SELECT count(*) AS bloques, count(tanda) AS publicados, (SELECT count(*) FROM planes WHERE consulta_id = $1) AS planes, (SELECT count(*) FROM registros WHERE consulta_id = $1) AS registros,
          (SELECT count(resultado) FROM planes WHERE consulta_id = $1) AS tablas FROM bloques WHERE consulta_id = $1`, [id])
     // La versión se lee antes que los datos: lo guardado puede ser más nuevo que su versión, nunca más viejo.
     const version = JSON.stringify([c.fase, c.motivo, v])
@@ -127,10 +134,14 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
 
   app.get<{ Params: { id: string } }>('/consultas/:id/resultados', ({ params }, respuesta) =>
     compartir(respuesta, params.id, 'resultados', async ({ consulta, fase, motivo }) =>
-      ({ ...(await leerResultados(bd, consulta)), grupos: await leerGrupos(bd, consulta), fase, motivo })))
+      ({ ...(await leerResultados(bd, consulta)), grupos: await leerGrupos(bd, consulta), habilitados: (await leerRegistro(bd, params.id))?.personas.length ?? null, fase, motivo })))
 
   app.get<{ Params: { id: string } }>('/consultas/:id/comprobantes', ({ params }, respuesta) =>
     compartir(respuesta, params.id, 'comprobantes', async ({ consulta, fase }) => ({ consulta, fase, ...(await leerComprobantes(bd, consulta)) })))
+
+  app.get<{ Params: { id: string } }>('/consultas/:id/registro', ({ params }, respuesta) =>
+    compartir(respuesta, params.id, 'registro', async () => ({ registro: await leerRegistro(bd, params.id) })))
+  if (o.clavePropia) app.get('/clave', async () => ({ publica: o.clavePropia }))
 
   // Permite saber si el voto quedó registrado después de un corte de conexión.
   app.post<{ Body: { permiso: string } }>(
@@ -204,6 +215,8 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
     return Number(s)
   }
 
+  // Lo firma identidad: no importa que llegue por acá.
+  app.get('/custodio/registro', async (pedido) => ({ registro: await leerRegistro(bd, (await custodioActual(pedido)).consultaId) }))
   app.get('/custodio/tablas', async (pedido) => {
     if (await sinPublicar(pedido)) return { plan: null }
     const c = await conConsulta(pedido)

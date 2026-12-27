@@ -3,7 +3,7 @@ import type { Consulta } from '@appvotar/cripto'
 import { randomBytes, randomInt, type KeyObject } from 'node:crypto'
 import type { Bd } from '../bd.ts'
 import { habilitar } from '../permisos.ts'
-import { motivoDeRechazo, seudonimoDe } from './servicio.ts'
+import { anotarHabilitado, motivoDeRechazo, seudonimoDe } from './servicio.ts'
 
 const LUGARES: Record<string, string[]> = {
   'Buenos Aires': ['La Plata', 'Mar del Plata', 'Quilmes', 'Bahía Blanca'], Córdoba: ['Córdoba', 'Río Cuarto', 'Villa María'],
@@ -29,6 +29,7 @@ export const fabricaDeVotantes = (bd: Bd, claveSeudonimos: Buffer, claveFirma: K
         `INSERT INTO cuentas (dni_hmac, email, clave_hash, sexo, nacimiento, ciudad, provincia) VALUES ($1, $2, 'sin-ingreso', $3, $4, $5, $6)`,
         [dniHmac, `${dniHmac}@ejemplo.test`, Math.random() < 0.02 ? 'X' : elegir(['F', 'M']), nacimiento, ciudad, provincia])
       const seudonimo = seudonimoDe(claveSeudonimos, dniHmac, id)
+      await anotarHabilitado(q, id, seudonimo)
       votantes.push({ seudonimo, edad, habilitar: (clave) => habilitar(claveFirma, consulta.huella, seudonimo, clave) })
     }
   })

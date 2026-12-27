@@ -1,5 +1,5 @@
 // Comprobaciones que hace el dispositivo, sin creerle al servidor.
-import { comprobanteDe, verificarBloque, type Resultado } from '@appvotar/cripto'
+import { comprobanteDe, verificarBloque, verificarRegistro, type Registro, type Resultado } from '@appvotar/cripto'
 import type { Comprobantes, Resultados } from './api.ts'
 
 const limpio = (s: string) => s.toUpperCase().replace(/[^0-9A-F]/g, '')
@@ -26,7 +26,12 @@ export async function buscarComprobante(c: Comprobantes, codigo: string): Promis
 }
 
 /** Vuelve a calcular los totales desde las partes de los custodios. `false`: algún bloque no tiene prueba publicada. */
-export async function comprobarTotales(c: Comprobantes, r: Resultados): Promise<boolean> {
+export async function comprobarTotales(c: Comprobantes, r: Resultados, registro: Registro | null): Promise<boolean> {
+  if (registro) {
+    verificarRegistro(c.consulta, registro)
+    if (registro.personas.length !== r.habilitados || registro.personas.length < r.contados + r.enEspera)
+      throw new Error('Hay más votos que personas habilitadas. Avisá a los custodios.')
+  }
   if (c.contados.length) return false
   const bloques: Resultado[] = []
   for (const p of c.pruebas) {

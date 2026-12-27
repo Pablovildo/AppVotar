@@ -1,7 +1,7 @@
 // Resultados por grupo, después del cierre. Ver docs/desagregacion.md.
 import {
-  combinarPartesDeApertura, DIMENSIONES, planDe, PlanInseguro, revisarPlan, sumarTablas, verificarParte,
-  type Aval, type Consulta, type Dimension, type ParteApertura, type Tabla, type Voto,
+  combinarPartesDeApertura, DIMENSIONES, planDe, PlanInseguro, revisarPlan, sumarTablas, verificarParte, verificarRegistro,
+  type Aval, type Consulta, type Dimension, type Registro, type ParteApertura, type Tabla, type Voto,
 } from '@appvotar/cripto'
 import type { Bd } from '../bd.ts'
 import { Aviso } from '../http.ts'
@@ -9,6 +9,9 @@ import { cerrarVencidas, guardarAval, leerAvales, TABLAS } from './escrutinio.ts
 
 /** Lo responde el servicio de identidad, con los grupos chicos ya unidos. */
 export type PedirGrupos = (consulta: Consulta, seudonimos: string[]) => Promise<Tabla[]>
+
+/** `null`: identidad todavía no lo publicó. */
+export type PedirRegistro = (consulta: Consulta) => Promise<Registro | null>
 
 export const ESQUEMA_TABLAS = `
 CREATE TABLE IF NOT EXISTS planes (
@@ -22,7 +25,9 @@ CREATE TABLE IF NOT EXISTS partes_plan (
   custodio int NOT NULL,
   partes jsonb NOT NULL,
   PRIMARY KEY (consulta_id, custodio)
-);`
+);
+-- El registro público de identidad, para que lo controlen los custodios y cualquiera.
+CREATE TABLE IF NOT EXISTS registros (consulta_id text PRIMARY KEY REFERENCES consultas, registro jsonb NOT NULL);`
 
 export type TablaPublicada = {
   dimension: Dimension
@@ -84,8 +89,26 @@ export async function vencerPlanes(bd: Bd): Promise<void> {
   })
 }
 
-export async function avanzarCierres(bd: Bd, pedirGrupos: PedirGrupos): Promise<void> {
+/** Trae el registro de cada consulta cerrada. Si identidad no responde, se intenta de nuevo en unos segundos. */
+export async function traerRegistros(bd: Bd, pedirRegistro: PedirRegistro): Promise<void> {
+  const pendientes = await bd.consultar(
+    `SELECT datos FROM consultas c WHERE estado = 'cerrada' AND NOT EXISTS (SELECT 1 FROM registros r WHERE r.consulta_id = c.id)`)
+  for (const { datos } of pendientes)
+    try {
+      const registro = await pedirRegistro(datos)
+      if (!registro) continue
+      verificarRegistro(datos, registro)
+      await bd.consultar('INSERT INTO registros (consulta_id, registro) VALUES ($1, $2) ON CONFLICT DO NOTHING', [datos.config.id, JSON.stringify(registro)])
+    } catch (e: any) {
+      console.error('No se pudo traer el registro de', datos.config.id, e?.code ?? e?.message)
+    }
+}
+export const leerRegistro = async (bd: Bd, id: string): Promise<Registro | null> =>
+  (await bd.consultar('SELECT registro FROM registros WHERE consulta_id = $1', [id]))[0]?.registro ?? null
+
+export async function avanzarCierres(bd: Bd, { pedirGrupos, pedirRegistro }: { pedirGrupos: PedirGrupos; pedirRegistro: PedirRegistro }): Promise<void> {
   await cerrarVencidas(bd)
+  await traerRegistros(bd, pedirRegistro)
   await prepararPlanes(bd, pedirGrupos)
   await vencerPlanes(bd)
 }

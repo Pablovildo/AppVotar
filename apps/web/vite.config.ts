@@ -22,8 +22,19 @@ const comprimir = (): Plugin => {
   }
 }
 
+/** Identidad puede estar en otra dirección. El pedido adelantado tiene que ir al mismo lugar que el de verdad. */
+const identidad = (): Plugin => {
+  const origen = process.env.VITE_IDENTIDAD ?? ''
+  if (origen && new URL(origen).origin !== origen) throw new Error('VITE_IDENTIDAD tiene que ser una dirección sin barra final, como https://id.ejemplo.org')
+  return {
+    name: 'identidad',
+    transformIndexHtml: (html) => origen
+      ? html.replace('href="/api/identidad/sesion" crossorigin', `href="${origen}/api/identidad/sesion" crossorigin="use-credentials"`) : html,
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), comprimir()],
+  plugins: [react(), identidad(), comprimir()],
   build: { assetsInlineLimit: 0, modulePreload: { polyfill: false } }, // La política de seguridad no permite código embebido.
   server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
 })
