@@ -3,7 +3,7 @@
 Consultas ciudadanas con identidad validada y voto secreto. **Es una demo simulada: no usar con datos reales.**
 
 - [Requisitos y plan de entregas](docs/requisitos.md)
-- **[Cómo se guarda tu secreto](docs/anonimato.md)**: explicado para todos, y cómo auditarlo
+- **[Cómo se protege el secreto del voto](docs/anonimato.md)**: cómo funciona y cómo auditarlo
 - [Detalle de la criptografía](packages/cripto/README.md)
 - [Cómo se protegen los resultados por sexo, edad y lugar](docs/desagregacion.md)
 - [Plan del piloto real](docs/piloto.md)

@@ -1,79 +1,89 @@
-# Cómo se guarda tu secreto
+# Cómo protege AppVotar el secreto del voto
 
-Este documento tiene dos partes. La primera la puede leer cualquiera. La segunda es para quien quiera auditar AppVotar y comprobar que el voto es anónimo **sin tener que creernos**.
+Este documento explica por qué nadie debería poder saber qué votaste, en qué casos eso podría fallar y cómo comprobarlo.
 
-- [Parte 1: explicado para todos](#parte-1-explicado-para-todos)
-- [Parte 2: para quien audita](#parte-2-para-quien-audita)
+- [Parte 1: cómo funciona](#parte-1-cómo-funciona). No hace falta saber de tecnología.
+- [Parte 2: cómo auditarlo](#parte-2-cómo-auditarlo). Para quien quiera verificarlo en el código.
 
-> Describe el sistema instalado en tres servidores, como en [el ensayo](ensayo.md). En la demo todo corre junto en una computadora.
+> **Estado:** AppVotar es una demo con personas inventadas. Todavía no tuvo una auditoría externa, así que no hay que usarla con datos reales.
 >
-> AppVotar es una demo con personas inventadas. Todavía no la auditó nadie de afuera. No usar con datos reales.
+> El documento describe el sistema instalado en tres servidores, como en [el ensayo](ensayo.md). En la demo todo corre junto en una computadora.
 
 ---
 
-# Parte 1: explicado para todos
+# Parte 1: cómo funciona
 
-## El cuento de las cajitas
+## En pocas palabras
 
-Los chicos de una escuela quieren elegir qué poner en el patio: **un tobogán o una hamaca**. Nadie quiere que los demás sepan qué eligió. ¿Cómo hacen?
+Una votación tiene que cumplir dos cosas que parecen opuestas: comprobar quién sos, para que nadie vote dos veces, y no saber qué votaste.
 
-**1. En la puerta está Pía.** Pía mira quién sos y te da **una ficha**. Una sola, para que nadie vote dos veces. La ficha no dice tu nombre: tiene un garabato. Pía no ve qué votás.
+AppVotar lo resuelve **repartiendo la información**. El servicio que sabe quién sos no recibe tu voto. El que recibe tu voto no sabe quién sos ni puede leerlo. Para leer los resultados hace falta una clave repartida entre varias personas, que se usa solo sobre totales.
 
-**2. Vos elegís a solas.** Ponés tu voto en una **cajita con candado** y la cerrás. Desde ese momento nadie puede ver qué hay adentro. Ni la maestra.
+## Qué pasa cuando votás
 
-**3. Le das la cajita a Beto.** Beto junta las cajitas. Ve el garabato, pero no sabe de quién es. Y no puede abrir la cajita, porque **no tiene la llave**.
-
-**4. ¿Y quién tiene la llave?** Nadie la tiene entera. La llave está **partida en cinco pedacitos**, y cada pedacito lo cuida una persona distinta. Para abrir hacen falta por lo menos tres.
-
-**5. Ahora viene la magia.** Las cajitas no se abren de a una. Se juntan 50 o más, y se convierten en **una sola caja grande** que dice cuántos votos hay de cada cosa: "30 tobogán, 20 hamaca". Los que cuidan los pedacitos abren **solo la caja grande**.
-
-Así todos saben qué ganó, y nadie sabe qué eligió cada uno. 🎉
+1. **Validás tu identidad.** El servicio de identidad comprueba quién sos y si podés participar. Te da un permiso para votar con un código en lugar de tu nombre.
+2. **Elegís y confirmás.** Tu voto se cifra en tu propio dispositivo antes de salir. Cifrar es convertirlo en datos que no se pueden leer sin la clave.
+3. **Se guarda el voto cifrado.** Lo recibe otro servicio, el de votación, junto con el código. No recibe tu nombre, tu DNI ni tu email.
+4. **Se suman los votos sin abrirlos.** El cifrado permite sumar votos cerrados y obtener un total también cerrado. Se hace en grupos de 50 votos o más.
+5. **Se abre solo el total.** La clave está repartida entre varios custodios, que son personas independientes entre sí. Con la configuración recomendada son cinco, y hacen falta al menos tres para abrir un total. Los votos individuales no se abren.
 
 ## Quién sabe qué
 
-| | ¿Sabe quién sos? | ¿Tiene tu voto? | ¿Puede leerlo solo? |
+| | ¿Sabe quién sos? | ¿Tiene tu voto cifrado? | ¿Puede leerlo por su cuenta? |
 |---|---|---|---|
-| **Pía**, la de la puerta | Sí | No | No |
-| **Beto**, el que junta cajitas | No | Sí, cerrado | No |
-| **Cada cuidador** de un pedacito de llave | No | Sí, cerrado | No |
-| **Los demás** | No | No | No |
+| Servicio de identidad | Sí | No | No |
+| Servicio de votación | No | Sí | No |
+| Cada custodio | No | Sí | No |
+| Público | No | No | No |
 
-El truco es ese: **el que te conoce no tiene tu voto, y el que tiene tu voto no te conoce ni puede abrirlo.**
+El servicio de identidad también sabe que pediste votar, pero no qué elegiste.
 
-## Tres preguntas que haría cualquiera
+## Preguntas frecuentes
 
-**¿Y si alguien mira a qué hora voté?** La cajita se guarda sin la hora. Además, los resultados salen de a 50 votos o más, elegidos al azar. Nadie puede decir "votó Juan y justo subió el tobogán".
+**¿Se puede deducir mi voto por la hora en que voté?**
+La aplicación no guarda la hora de los votos. Además, los resultados parciales se publican en grupos de 50 o más, elegidos al azar entre los votos que esperan. Así no se puede relacionar que alguien votó con un cambio en los números.
 
-**¿Cómo sé que contaron mi voto?** Al votar te dan un código, como el número de tu cajita. Después lo buscás en la lista de cajitas contadas. El código dice que tu cajita está, pero **no dice qué había adentro**.
+**¿Cómo sé que mi voto se contó?**
+Al votar recibís un código de comprobante. Con él podés buscar tu voto en la lista pública de votos contados. El código no muestra qué elegiste.
 
-**¿Y si alguien hace trampa?** Uno solo no puede leer tu voto. Los cuidadores se vigilan entre sí: si a uno le muestran cajitas distintas que a los demás, no abren.
+**¿El administrador de la consulta puede ver los votos?**
+No. Puede crear la consulta y ver cuántas personas participaron, pero no tiene la clave.
 
-## ¿Puede fallar?
+**¿Y si un custodio actúa de mala fe?**
+Uno solo no puede leer ningún voto. Antes de abrir un total, los custodios firman qué votos recibieron y comprueban que los demás hayan firmado los mismos. Si algo no coincide, no se abre.
 
-Sí, y es importante decirlo. **Ningún sistema por internet es perfecto.** Tu secreto se puede romper si:
+**¿Qué pasa si roban una base de datos?**
+La de identidad tiene datos personales, pero no votos. La de votación tiene votos cifrados, pero no datos personales.
 
-- **Varios se ponen de acuerdo para hacer trampa.** Por ejemplo, tres cuidadores, el que junta las cajitas y la de la puerta. Por eso tienen que ser personas que no trabajen juntas.
-- **Alguien te espía mientras votás,** mirando tu pantalla o con un virus en tu celular.
-- **Te dan una hoja de votar trucada.** Por eso la página tiene un código que otros controlan.
-- **Todos votan lo mismo.** Si los 50 eligieron tobogán, ya se sabe qué elegiste vos.
+## En qué casos podría fallar
+
+Ningún sistema de votación por internet es infalible. El secreto se puede romper si:
+
+- **Varios responsables se ponen de acuerdo.** Si se juntan tres custodios, pueden leer votos cifrados. Si además participa quien opera identidad, pueden saber de quién son. Por eso tienen que ser personas independientes.
+- **Se inventan votantes.** Si casi todos los votos de un grupo son falsos y los conoce quien los creó, puede deducir los que faltan. Por eso se publica cuántas personas se habilitaron, y alguien independiente tiene que controlar ese número.
+- **Tu dispositivo está comprometido,** o alguien mira tu pantalla mientras votás.
+- **La página fue modificada.** Cualquiera puede comprobar que la página publicada es la correcta, pero eso no detecta una versión distinta enviada a una sola persona.
+- **Todos votan lo mismo.** Si el resultado es unánime, se sabe qué votó cada uno.
+
+La lista completa, con dos puntos todavía sin resolver, está en [límites conocidos](#límites-conocidos).
 
 ---
 
-# Parte 2: para quien audita
+# Parte 2: cómo auditarlo
 
-## Los nombres reales
+## Dónde está cada cosa
 
-| En el cuento | En el sistema | Código |
-|---|---|---|
-| Pía, la puerta | Servicio de identidad | `apps/servidor/src/identidad` |
-| Garabato de la ficha | Seudónimo, distinto en cada consulta | `seudonimoDe` en `identidad/servicio.ts` |
-| Ficha | Permiso y habilitación firmados | `apps/servidor/src/permisos.ts` |
-| Cajita con candado | Voto cifrado (ElGamal exponencial sobre ristretto255) | `packages/cripto/src/voto.ts` |
-| Beto | Servicio de votación | `apps/servidor/src/votacion` |
-| Pedacitos de llave | Clave repartida entre custodios | `packages/cripto/src/claves.ts` |
-| Caja grande | Suma cifrada de un bloque | `sumarVotos` en `apertura.ts` |
-| Los cuidadores se vigilan | Firmas cruzadas de los custodios | `Custodio.avalar` y `Custodio.abrir` en `apertura.ts` |
-| Código de la cajita | Comprobante: huella del voto cifrado | `comprobante` en `voto.ts` |
+| Qué | Código |
+|---|---|
+| Servicio de identidad | `apps/servidor/src/identidad` |
+| Código que reemplaza al nombre (seudónimo), distinto en cada consulta | `seudonimoDe` en `identidad/servicio.ts` |
+| Permiso y habilitación firmados | `apps/servidor/src/permisos.ts` |
+| Cifrado del voto (ElGamal exponencial sobre ristretto255) | `packages/cripto/src/voto.ts` |
+| Servicio de votación | `apps/servidor/src/votacion` |
+| Clave repartida entre custodios | `packages/cripto/src/claves.ts` |
+| Suma cifrada de un bloque, que es un grupo de 50 votos o más | `sumarVotos` en `apertura.ts` |
+| Firmas cruzadas de los custodios | `Custodio.avalar` y `Custodio.abrir` en `apertura.ts` |
+| Comprobante: huella del voto cifrado | `comprobante` en `voto.ts` |
 
 ## El recorrido de un voto
 
