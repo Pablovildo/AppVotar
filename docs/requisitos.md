@@ -178,7 +178,7 @@ A revisar con un abogado:
 - Ley 25.326 de datos personales: consentimiento, biometría, registro de bases y transferencia al exterior.
 - Condiciones de RENAPER o del proveedor de identidad.
 - Normas sobre encuestas y su difusión en período electoral, si la consulta es política.
-- Plazo de conservación y borrado de datos. **[Supuesto]** Borrar el vínculo entre persona y voto cifrado al terminar el período de reclamos.
+- Plazo de conservación y borrado de las cuentas. Los votos cifrados y el vínculo con cada persona ya se borran 30 días después del cierre.
 
 ## 11. Entregas
 

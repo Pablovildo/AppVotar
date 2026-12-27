@@ -91,7 +91,7 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
             <li>Guardamos tu email, sexo, fecha de nacimiento, ciudad y provincia.</li>
             <li>Tu número de DNI queda protegido y no se puede leer en la base.</li>
             <li><strong>Tu voto se guarda cifrado.</strong> Quien administra las consultas no puede leerlo. Varios custodios independientes abren juntos solo los totales.</li>
-            <li>Sí queda registrado que participaste.</li>
+            <li>Sí queda registrado que participaste. <strong>A los 30 días del cierre borramos ese registro y tu voto cifrado.</strong> Si falta abrir algún resultado, el voto se borra después.</li>
           </ul>
           <Boton onClick={() => ir({ t: 'dni' })}>Aceptar y continuar</Boton>
         </Pantalla>

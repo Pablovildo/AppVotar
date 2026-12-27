@@ -199,7 +199,7 @@ Los números tienen que ser iguales a los que mostraba el servidor real al hacer
 
 ## Terminar
 
-1. Esperá el cierre y pediles a los custodios que firmen y abran los bloques y las tablas que falten, si es posible todos a la misma hora. Tienen 30 días: después las tablas se borran.
+1. Esperá el cierre y pediles a los custodios que firmen y abran los bloques y las tablas que falten, si es posible todos a la misma hora. Tienen 30 días: después las tablas se borran. **A los 30 días también se borran solos los votos cifrados y la lista de quiénes votaron,** salvo que falte abrir algún bloque. Lo confirma el comando `estado`. Ese día destruí las copias de seguridad y recordales a los custodios que borren sus claves.
 2. **Controlá a identidad.** Unos minutos después del cierre, la página de resultados dice a cuántas personas habilitó, y la herramienta de los custodios muestra el mismo número. No puede superar las invitaciones repartidas. Si lo supera, identidad inventó votantes.
 3. Completá el resultado:
 

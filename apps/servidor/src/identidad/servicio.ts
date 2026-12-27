@@ -3,7 +3,7 @@ import { hash, verify } from '@node-rs/argon2'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual, type KeyObject } from 'node:crypto'
 import { codigoDePersona, huella, type Consulta, type Registro, type Requisitos, type Tabla } from '@appvotar/cripto'
-import { borrarRastros, esRepetido, type Bd } from '../bd.ts'
+import { borrarRastros, DIAS_DE_RECLAMO, esRepetido, type Bd } from '../bd.ts'
 import { Aviso, configurar, objeto, texto } from '../http.ts'
 import { clavePublicaHex, firmarPermiso, firmarRegistro, habilitar } from '../permisos.ts'
 import { armarTablas, plano, type Votante } from './grupos.ts'
@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS habilitados (
   PRIMARY KEY (consulta_id, seudonimo)
 );
 ALTER TABLE habilitados ADD COLUMN IF NOT EXISTS mezclado boolean NOT NULL DEFAULT false; -- Ver mezclarHabilitados.
+ALTER TABLE habilitados ALTER COLUMN seudonimo SET STATISTICS 0; -- Sin muestras aparte: sobrevivirían al borrado.
 -- Con los servicios separados: la consulta tal como se vio la primera vez.
 CREATE TABLE IF NOT EXISTS consultas_vistas (id text PRIMARY KEY, consulta jsonb NOT NULL);`
 
@@ -120,6 +121,14 @@ export async function mezclarHabilitados(bd: Bd, todas = false): Promise<void> {
   else await bd.ejecutar('VACUUM habilitados')
 }
 
+/** Pasado el plazo de reclamos, borra quiénes votaron. El registro público queda en votación, sin nombres. */
+export async function borrarHabilitados(bd: Bd): Promise<void> {
+  const borradas = await bd.consultar(
+    `DELETE FROM habilitados h USING consultas_vistas c WHERE c.id = h.consulta_id
+       AND now() > (c.consulta->'config'->>'cierra')::timestamptz + $1 * interval '1 day' RETURNING 1`, [DIAS_DE_RECLAMO])
+  if (borradas.length) await borrarRastros(bd, 'habilitados')
+}
+
 /** Solo después del cierre: antes diría cuánta gente está votando. */
 export async function registroDe(o: Pick<OpcionesIdentidad, 'bd' | 'claveFirma'>, consulta: Consulta): Promise<Registro> {
   const personas = (await leerHabilitados(o.bd, consulta.config.id)).map((s) => codigoDePersona(consulta.huella, s)).sort()
@@ -161,6 +170,7 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
     await bd.consultar('DELETE FROM tramites WHERE vence < now()')
     await bd.consultar('DELETE FROM sesiones WHERE vence < now()')
     await mezclarHabilitados(bd)
+    await borrarHabilitados(bd)
   }
   const reloj = setInterval(() => void limpiar().catch(() => {}), 10 * 60_000).unref()
   app.addHook('onClose', async () => clearInterval(reloj))
@@ -344,6 +354,9 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
   app.get<{ Params: { id: string } }>('/registro/:id', async ({ params: { id } }, respuesta) => {
     const vista = await o.leerConsulta(id)
     if (!vista?.cerrada) throw new Aviso(404, 'El registro se publica cuando la consulta cierra.')
+    // Sin la lista, firmaría un registro vacío.
+    if (Date.now() > Date.parse(vista.consulta.config.cierra) + (DIAS_DE_RECLAMO * 24 - 1) * 3600_000)
+      throw new Aviso(410, 'Terminó el plazo de reclamos. El registro sigue publicado junto a los resultados.')
     let r = registros.get(id)
     if (!r) {
       if (registros.size >= 20) registros.clear()

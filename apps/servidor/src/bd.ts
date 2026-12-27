@@ -66,4 +66,7 @@ export async function borrarRastros(bd: Bd, tabla: 'votos' | 'habilitados'): Pro
   }
 }
 
+/** Plazo de reclamos, desde el cierre. Después se borran los votos cifrados y todo lo que une a una persona con el suyo. */
+export const DIAS_DE_RECLAMO = 30
+
 export const esRepetido = (error: unknown): boolean => (error as { code?: string })?.code === '23505'

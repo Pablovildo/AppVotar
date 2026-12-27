@@ -3,9 +3,9 @@ import {
   combinarPartesDeApertura, DIMENSIONES, planDe, PlanInseguro, revisarPlan, sumarTablas, verificarParte, verificarRegistro,
   type Aval, type Consulta, type Dimension, type Registro, type ParteApertura, type Tabla, type Voto,
 } from '@appvotar/cripto'
-import type { Bd } from '../bd.ts'
+import { DIAS_DE_RECLAMO, type Bd } from '../bd.ts'
 import { Aviso } from '../http.ts'
-import { borrarOrden, cerrarVencidas, guardarAval, leerAvales, TABLAS } from './escrutinio.ts'
+import { borrarOrden, borrarVotos, cerrarVencidas, guardarAval, leerAvales, TABLAS } from './escrutinio.ts'
 
 /** Lo responde el servicio de identidad, con los grupos chicos ya unidos. */
 export type PedirGrupos = (consulta: Consulta, seudonimos: string[]) => Promise<Tabla[]>
@@ -78,13 +78,12 @@ async function prepararPlan(bd: Bd, consulta: Consulta, pedirGrupos: PedirGrupos
     [id, tablas.length ? JSON.stringify(tablas) : null, JSON.stringify(omitidas), tablas.length ? null : '[]'])
 }
 
-/** Plazo para que los custodios abran las tablas. Después se borra qué voto está en cada grupo. */
-const DIAS_PARA_ABRIR = 30
+/** Los custodios tienen hasta el fin del plazo de reclamos para abrir las tablas. Después se borra qué voto está en cada grupo. */
 export async function vencerPlanes(bd: Bd): Promise<void> {
   await bd.transaccion(async (q) => {
     const vencidos = await q.consultar(
       `UPDATE planes p SET tablas = NULL, resultado = '[]', omitidas = c.config->'desagregacion'->'dimensiones' FROM consultas c
-       WHERE c.id = p.consulta_id AND p.resultado IS NULL AND now() > c.cierra + $1 * interval '1 day' RETURNING p.consulta_id`, [DIAS_PARA_ABRIR])
+       WHERE c.id = p.consulta_id AND p.resultado IS NULL AND now() > c.cierra + $1 * interval '1 day' RETURNING p.consulta_id`, [DIAS_DE_RECLAMO])
     for (const { consulta_id } of vencidos) await q.consultar('DELETE FROM partes_plan WHERE consulta_id = $1', [consulta_id])
   })
 }
@@ -112,6 +111,7 @@ export async function avanzarCierres(bd: Bd, { pedirGrupos, pedirRegistro }: { p
   await traerRegistros(bd, pedirRegistro)
   await prepararPlanes(bd, pedirGrupos)
   await vencerPlanes(bd)
+  await borrarVotos(bd)
 }
 
 /** El plan que espera a este custodio, si hay. Los votos se piden después, bloque por bloque. */

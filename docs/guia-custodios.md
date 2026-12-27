@@ -84,6 +84,12 @@ Tiene que decir **Es la versión esperada**. Si dice "Atención", avisá ensegui
 
 Unos minutos después del cierre, la herramienta muestra a cuántas personas habilitó el servicio de identidad y comprueba que los votos que firmaste sean de ellas. **Ese número lo tenés que controlar vos:** comparalo con las personas invitadas o validadas. Puede ser mayor que la cantidad de votos, porque hay quien empieza y no termina. Si supera a las personas invitadas, avisá a los demás custodios antes de dar por buenos los resultados.
 
+### Borrar tu clave
+
+**30 días después del cierre**, si ya se publicaron todos los resultados, borrá `mi-clave.json`, `mi-clave.json.abiertos` y todas sus copias, y vaciá la papelera. Ese día el sistema borra los votos cifrados. Si alguien guardó una copia vieja, sin las claves de los custodios no puede abrirla.
+
+No la borres antes: sin ella puede quedar un resultado sin abrir.
+
 ## Si algo falla
 
 | Mensaje | Qué hacer |

@@ -11,6 +11,7 @@ import { crearAppIdentidad, crearAppVotacion } from '../src/app.ts'
 import { abrirBd, type Bd } from '../src/bd.ts'
 import { configDemo } from '../src/consulta-demo.ts'
 import { claveDelOtro, clienteDeIdentidad, firmarPedido, lectorDeConsultas, leerPedido } from '../src/entre-servicios.ts'
+import { borrarHabilitados } from '../src/identidad/servicio.ts'
 import { Simulador } from '../src/identidad/verificador.ts'
 import { clavePublicaHex, leerPermiso } from '../src/permisos.ts'
 import { prepararVotacion } from '../src/votacion/consultas.ts'
@@ -157,6 +158,20 @@ describe('identidad en su propio servidor', () => {
     alCierre(61_000)
     await traerRegistros(bdV, pedirRegistro)
     expect((await bdV.consultar('SELECT registro FROM registros'))[0]!.registro.personas).toHaveLength(1)
+  })
+
+  it('a los 30 días borra quiénes votaron, y no vuelve a firmar un registro', async () => {
+    const quedan = async () => (await bdI.consultar('SELECT 1 FROM habilitados WHERE consulta_id = $1', [id()])).length
+    expect(await quedan()).toBe(1)
+    await borrarHabilitados(bdI)
+    expect(await quedan()).toBe(1)
+    const [{ consulta: guardada }] = await bdI.consultar('SELECT consulta FROM consultas_vistas WHERE id = $1', [id()]) as [{ consulta: Consulta }]
+    const cierra = new Date(Date.now() - 31 * 24 * HORA).toISOString()
+    await bdI.consultar('UPDATE consultas_vistas SET consulta = $2 WHERE id = $1', [id(), JSON.stringify({ ...guardada, config: { ...guardada.config, cierra } })])
+    await borrarHabilitados(bdI)
+    expect(await quedan()).toBe(0)
+    alCierre(30 * 24 * HORA)
+    expect((await registro()).statusCode).toBe(410)
   })
 
   it('solo la página de la votación puede usarla desde un navegador', async () => {

@@ -1,12 +1,12 @@
 // Pruebas para auditar el anonimato. Cada una corresponde a una afirmación de docs/anonimato.md.
 // Votan personas inventadas, se copia todo lo que quedó guardado y se busca cualquier dato que una a alguien con su voto.
-import { codigoDePersona, comprobante, firmarVoto, cifrarVoto, nuevaClaveDeFirma, type VotoFirmado } from '@appvotar/cripto'
+import { codigoDePersona, comprobante, firmarVoto, cifrarVoto, nuevaClaveDeFirma, verificarBloque, type VotoFirmado } from '@appvotar/cripto'
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { abrirHerramienta } from '@appvotar/custodio'
 import type { Bd } from '../src/bd.ts'
 import { anotarHabilitado, mezclarHabilitados, registroDe, seudonimoDe } from '../src/identidad/servicio.ts'
-import { armarBloques, borrarOrden, cerrarConsulta, mezclarAbiertas } from '../src/votacion/escrutinio.ts'
+import { armarBloques, borrarOrden, borrarVotos, cerrarConsulta, mezclarAbiertas } from '../src/votacion/escrutinio.ts'
 import { traerRegistros } from '../src/votacion/tablas.ts'
 import { preparar } from './ayuda.ts'
 
@@ -142,6 +142,35 @@ describe('lo que se publica', () => {
       expect(Object.values(b.resultado.destino as Record<string, number>).reduce((a, n) => a + n)).toBe(b.cantidad)
     }
   })
+
+  it('[B1] a los 30 días se borran los votos cifrados y su unión con cada persona; lo publicado no cambia', async () => {
+    const { id } = t.consulta.config
+    const publico = async () => Promise.all(['resultados', 'comprobantes', 'registro'].map((r) => t.get(`votacion/consultas/${id}/${r}`)))
+    const antes = await publico()
+    const correr = (dias: number) => t.bdV.consultar(`UPDATE consultas SET cierra = now() - $1 * interval '1 day'`, [dias])
+    await correr(29)
+    await borrarVotos(t.bdV)
+    expect((await t.bdV.consultar('SELECT 1 FROM votos WHERE voto IS NOT NULL AND credencial IS NOT NULL'))).toHaveLength(PERSONAS)
+    // Si a los custodios les falta abrir un bloque, no se pierde su resultado.
+    await correr(31)
+    const [b] = await t.bdV.consultar('SELECT resultado FROM bloques')
+    await t.bdV.consultar('UPDATE bloques SET resultado = NULL')
+    await borrarVotos(t.bdV)
+    expect((await t.bdV.consultar('SELECT 1 FROM votos WHERE voto IS NOT NULL'))).toHaveLength(PERSONAS)
+    await t.bdV.consultar('UPDATE bloques SET resultado = $1', [JSON.stringify(b!.resultado)])
+
+    await t.bdV.ejecutar('ANALYZE')
+    await borrarVotos(t.bdV)
+    const base = await volcar(t.bdV) + JSON.stringify(await t.bdV.consultar(`SELECT histogram_bounds::text, most_common_vals::text FROM pg_stats WHERE tablename = 'votos'`))
+    for (const p of gente) {
+      const { c1, c2 } = p.firmado.voto.respuestas[0]!.opciones[0]!.cifrado
+      for (const dato of [p.seudonimo, p.clave, p.firmado.credencial.habilitacion, c1, c2]) expect(base).not.toContain(dato)
+    }
+    expect(await publico()).toEqual(antes)
+    await Promise.all(antes[1].pruebas.map((p: any) => verificarBloque(antes[1].consulta, p))) // Los totales se pueden seguir comprobando.
+    expect(await t.bdV.consultar('SELECT DISTINCT sin_rastros, votos_borrados FROM consultas')).toEqual([{ sin_rastros: true, votos_borrados: true }])
+    await expect(t.pedir('custodio/bloques/1', t.fichas[0]!)).rejects.toThrow('ya se borraron')
+  }, 30_000)
 })
 
 describe('el orden interno de la base', () => {

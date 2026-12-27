@@ -106,7 +106,7 @@ Además de lo que indica el README de criptografía:
 - Límite de intentos compartido entre servidores. Hoy vive en la memoria de cada proceso.
 - Configurar proxies y monitoreo para que no guarden IP ni horario de los votos.
 - Publicar la página con alguien que no opere la votación, y designar a quienes la comprueben. Ver la [revisión independiente](docs/piloto.md#lo-que-encontró-la-revisión-independiente).
-- Definir cuándo se borran los votos cifrados y usar discos cifrados. Ver los [límites conocidos](docs/anonimato.md#límites-conocidos), L7 y L8.
+- Definir cuándo se borran las cuentas, y usar discos cifrados. Ver los [límites conocidos](docs/anonimato.md#límites-conocidos), L7 y L8.
 - Quitar el panel de la demo: tiene en el servidor las claves de los custodios que simula, así que podría abrir votos.
 - Distribuir la herramienta del custodio firmada y por un canal independiente, y proteger el archivo de clave con una frase.
 - Exigir dos administradores para publicar o cancelar, y poder dar de baja a uno. Hoy alcanza con uno.

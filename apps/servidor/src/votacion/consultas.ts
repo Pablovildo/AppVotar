@@ -48,6 +48,11 @@ CREATE TABLE IF NOT EXISTS votos (
 ALTER TABLE votos DROP COLUMN IF EXISTS orden; -- De versiones anteriores.
 ALTER TABLE votos ADD COLUMN IF NOT EXISTS credencial jsonb; -- La habilitación de identidad, para que la revisen los custodios.
 ALTER TABLE consultas ADD COLUMN IF NOT EXISTS sin_rastros boolean NOT NULL DEFAULT false; -- Terminada, y ya se borró el orden interno.
+-- A los 30 días del cierre se vacían los votos. Queda el comprobante, que es público.
+ALTER TABLE votos ALTER COLUMN voto DROP NOT NULL;
+-- PostgreSQL guarda aparte una muestra de cada columna. De estas no: sobreviviría al borrado.
+ALTER TABLE votos ALTER COLUMN seudonimo SET STATISTICS 0, ALTER COLUMN voto SET STATISTICS 0, ALTER COLUMN credencial SET STATISTICS 0;
+ALTER TABLE consultas ADD COLUMN IF NOT EXISTS votos_borrados boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS votos_del_bloque ON votos (consulta_id, bloque);
 CREATE TABLE IF NOT EXISTS bloques (
   consulta_id text NOT NULL REFERENCES consultas,

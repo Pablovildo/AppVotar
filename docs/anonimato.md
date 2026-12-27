@@ -49,6 +49,9 @@ Al votar recibís un código de comprobante. Con él podés buscar tu voto en la
 **¿El administrador de la consulta puede ver los votos?**
 No. Puede crear la consulta y ver cuántas personas participaron, pero no tiene la clave.
 
+**¿Cuánto tiempo se guarda mi voto?**
+El voto cifrado se borra 30 días después del cierre, junto con el registro de que participaste. Si a los custodios les falta abrir algún resultado, el voto se borra después. Los totales y los comprobantes siguen publicados.
+
 **¿Y si un custodio actúa de mala fe?**
 Uno solo no puede leer ningún voto. Antes de abrir un total, los custodios firman qué votos recibieron y comprueban que los demás hayan firmado los mismos. Si algo no coincide, no se abre.
 
@@ -148,6 +151,7 @@ Hace votar a 60 personas inventadas por el recorrido real, copia **enteras** las
 | **O2** | Cada bloque nuevo borra el orden de todos los votos que esperaban, sin perder ninguno. Lo mismo con las personas habilitadas |
 | **O3** | Una copia de seguridad no guarda el orden de llegada |
 | **O4** | Al cerrar o cancelar se borra lo que falte |
+| **B1** | A los 30 días se borran los votos cifrados y su unión con cada persona, y los totales se pueden seguir comprobando |
 | **C1** | Dos votos iguales se cifran distinto: comparar no sirve |
 | **C2** | La forma y el tamaño del voto no delatan la opción |
 | **C3** | Un custodio solo no lee un voto, ni usando su clave por fuera de la herramienta |
@@ -177,6 +181,8 @@ Recomendamos que el auditor invente las suyas. **Las pruebas no demuestran que n
 | Votando, antes de descartar el registro | Mezclado, salvo los últimos 30 | Los 330 votos, con parte del orden |
 | Después del cierre | Mezclado | Ningún voto |
 
+Con el mismo método se comprobó el borrado, con 230 votos: a los 30 días no queda en los archivos ningún voto cifrado ni seudónimo, solo los comprobantes.
+
 ### Otras pruebas relacionadas
 
 | Qué | Dónde |
@@ -203,7 +209,7 @@ npm test
 | Tabla | Qué tiene | Cuánto dura |
 |---|---|---|
 | `cuentas` | DNI protegido con una clave que está fuera de la base (HMAC). Quien tenga las dos cosas puede probar todos los números. Además, email, contraseña con Argon2id, sexo, nacimiento, ciudad, provincia | Sin borrado automático |
-| `habilitados` | Consulta y seudónimo de quien pidió votar, y si la fila ya se mezcló. Sin hora | Sin borrado automático |
+| `habilitados` | Consulta y seudónimo de quien pidió votar, y si la fila ya se mezcló. Sin hora | 30 días desde el cierre |
 | `sesiones` | Sesión y vencimiento, redondeado a la hora | Hasta 2 horas |
 | `tramites` | Alta o ingreso a medio hacer | Hasta 20 minutos |
 | `tablas_entregadas` | Huella de la única lista de votantes por la que respondió | Sin borrado automático |
@@ -215,7 +221,7 @@ Los vencidos se limpian cada 10 minutos.
 
 | Tabla | Qué tiene |
 |---|---|
-| `votos` | Consulta, seudónimo, comprobante, voto cifrado, credencial y bloque. Sin columnas de hora ni orden, pero ver [L7](#límites-conocidos) |
+| `votos` | Consulta, seudónimo, comprobante, voto cifrado, credencial y bloque. A los 30 días del cierre se borran el voto y la credencial, y el seudónimo se cambia por un número al azar. Sin columnas de hora ni orden, pero ver [L7](#límites-conocidos) |
 | `bloques`, `partes`, `avales` | Totales, y las partes y firmas de los custodios |
 | `custodios` | Nombre y datos públicos de cada uno. Las partes de clave que se mandan entre ellos, cifradas |
 | `planes` | Entre el cierre y la publicación, qué voto va en cada grupo. Después se borra. Si no se abre en 30 días, también |
@@ -259,7 +265,10 @@ La administración usa la misma base que votación. Guarda sus acciones con fech
   - El registro interno guarda lo escrito en los últimos minutos, a veces más si hay poca actividad.
   - Lo borrado puede recuperarse del disco con herramientas forenses. Por eso conviene un disco cifrado, y destruir la clave al terminar.
   - Quien opera un servidor puede mirar en vivo. Ver L6.
-- **L8. Los votos cifrados no se borran.** Falta definir cuánto se guardan. Si en el futuro se rompe esta criptografía, por ejemplo con una computadora cuántica, los votos guardados se podrían leer. **Recomendación:** borrarlos en ambos servicios, y en sus copias, después del plazo de reclamos.
+- **L8. Los votos cifrados existen hasta 30 días después del cierre.** Si alguien los copió antes y en el futuro se rompe esta criptografía, por ejemplo con una computadora cuántica, los podría leer. A los 30 días se borran solos. Tres cosas quedan en manos de personas:
+  - **Las copias de seguridad.** El programa no las alcanza: hay que destruir las que se hicieron antes del borrado.
+  - **Las claves de los custodios.** Tienen que borrarlas también. Sin suficientes claves, una copia olvidada no se puede abrir con la criptografía actual.
+  - **Los bloques sin abrir.** Si falta abrir alguno, los votos no se borran, porque ese resultado se perdería. El comando `estado` lo avisa.
 - **L9. Tablas por grupo.** La revisión de a dos tablas es exacta. La de todas juntas es una búsqueda: puede encontrar un problema, no demostrar que no exista. Ver [el diseño](desagregacion.md#límites).
 - **L10. El panel de la demo** tiene las claves de los custodios que simula y puede abrir votos. No se incluye en el ensayo.
 
@@ -288,7 +297,8 @@ La lista completa de preguntas está en [el plan del piloto](piloto.md#auditorí
 - [ ] Los servidores ejecutan esta versión del código, sin cambios. **Hoy no hay una forma automática de comprobarlo a distancia:** el auditor necesita acceso.
 - [ ] Los registros del servidor y del proveedor no tienen IP ni horarios de votos.
 - [ ] Los discos de los servidores están cifrados, y está escrito quién destruye la clave al terminar.
-- [ ] Está escrito cuándo se borran los votos cifrados y las copias.
+- [ ] A los 30 días del cierre, el comando `estado` dice que los votos cifrados se borraron.
+- [ ] Ese mismo día se destruyeron las copias de seguridad y los custodios borraron sus claves.
 
 ## Cómo se construyó
 
@@ -303,5 +313,6 @@ La lista completa de preguntas está en [el plan del piloto](piloto.md#auditorí
 | Separación de identidad | Servidores, bases y claves distintos. Registro público |
 | Separación de la página | Tercer servidor y versión que cualquiera comprueba |
 | Orden de llegada | Mezcla de lo que guarda la base, durante la votación y al cierre |
+| Borrado | Votos cifrados y lista de quiénes votaron, a los 30 días del cierre |
 
 El detalle está en el historial del repositorio (`git log`), en los [requisitos](requisitos.md) y en el [documento de criptografía](../packages/cripto/README.md).

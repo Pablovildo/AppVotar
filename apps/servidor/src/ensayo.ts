@@ -18,7 +18,7 @@ import { Simulador } from './identidad/verificador.ts'
 import { clavePublicaHex } from './permisos.ts'
 import { leerClaveDeVotacion, leerSecretos } from './secretos.ts'
 import { prepararVotacion } from './votacion/consultas.ts'
-import { mezclarAbiertas } from './votacion/escrutinio.ts'
+import { mezclarAbiertas, plazosVencidos } from './votacion/escrutinio.ts'
 
 const falta = (nombre: string): never => {
   throw new Error(`Falta la variable ${nombre}`)
@@ -115,8 +115,10 @@ function votacion(): Servicio {
       async estado() {
         await prepararVotacion(bd)
         for (const c of await bd.consultar(
-          `SELECT config->>'titulo' AS titulo, estado, (SELECT count(*)::int FROM votos v WHERE v.consulta_id = c.id) AS votos FROM consultas c ORDER BY numero`))
-          console.log(`${c.titulo} (${c.estado}): ${c.votos} votos.`)
+          `SELECT config->>'titulo' AS titulo, estado, votos_borrados, (SELECT count(*)::int FROM votos v WHERE v.consulta_id = c.id) AS votos FROM consultas c ORDER BY numero`))
+          console.log(`${c.titulo} (${c.estado}): ${c.votos} votos${c.votos_borrados ? '. Los votos cifrados ya se borraron' : ''}.`)
+        for (const c of await plazosVencidos(bd))
+          if (c.faltan) console.log(`Atención: ${c.titulo} pasó los 30 días y sus votos no se borran, porque falta abrir ${c.faltan} bloques. Avisá a los custodios.`)
         codigos(clavePublicaHex(clave), identidad.guardada())
       },
     },

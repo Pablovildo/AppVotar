@@ -3,7 +3,7 @@ import {
   aperturaDe, bloquesPublicables, combinarPartesDeApertura, huella, sumarVotos, verificarAval, verificarParte,
   type Aval, type Consulta, type ParteApertura, type PruebaDeBloque, type Resultado, type TipoDeAval, type VotoFirmado,
 } from '@appvotar/cripto'
-import { borrarRastros, type Bd } from '../bd.ts'
+import { borrarRastros, DIAS_DE_RECLAMO, type Bd } from '../bd.ts'
 import { Aviso } from '../http.ts'
 
 /**
@@ -76,6 +76,35 @@ export async function borrarOrden(bd: Bd): Promise<void> {
   await bd.consultar('UPDATE consultas SET sin_rastros = true WHERE id = ANY($1)', [ids])
 }
 
+/** Consultas con el plazo de reclamos vencido. `faltan`: bloques que los custodios no abrieron. */
+export const plazosVencidos = async (bd: Bd): Promise<{ id: string; titulo: string; faltan: number }[]> =>
+  (await bd.consultar(
+    `SELECT id, config->>'titulo' AS titulo,
+       CASE WHEN estado = 'cancelada' THEN 0 ELSE (SELECT count(*)::int FROM bloques b WHERE b.consulta_id = c.id AND b.resultado IS NULL) END AS faltan
+     FROM consultas c WHERE estado IN ('cerrada', 'cancelada') AND NOT votos_borrados AND now() > cierra + $1 * interval '1 day'`, [DIAS_DE_RECLAMO])) as any
+
+/**
+ * Pasado el plazo, borra para siempre los votos cifrados y sus firmas, y cambia el seudónimo por un número al azar:
+ * el comprobante, que es público, deja de estar unido a una persona. Los totales y sus pruebas no cambian.
+ * Si falta abrir algún bloque no borra nada, porque ese resultado se perdería.
+ */
+export async function borrarVotos(bd: Bd): Promise<void> {
+  const vencidas = (await plazosVencidos(bd)).filter((c) => !c.faltan)
+  if (!vencidas.length) return
+  for (const { id } of vencidas)
+    await bd.transaccion(async (q) => {
+      await q.consultar('SELECT 1 FROM consultas WHERE id = $1 FOR UPDATE', [id])
+      await q.consultar('UPDATE votos SET voto = NULL, credencial = NULL, seudonimo = gen_random_uuid()::text WHERE consulta_id = $1', [id])
+      // Las tablas que no se llegaron a armar ya no se pueden hacer.
+      await q.consultar(
+        `INSERT INTO planes (consulta_id, omitidas, resultado) SELECT id, config->'desagregacion'->'dimensiones', '[]' FROM consultas
+         WHERE id = $1 AND jsonb_array_length(config->'desagregacion'->'dimensiones') > 0 ON CONFLICT DO NOTHING`, [id])
+      // Las versiones anteriores siguen en los archivos de la base hasta que termina borrarOrden. Si falla, se repite sola.
+      await q.consultar('UPDATE consultas SET votos_borrados = true, sin_rastros = false WHERE id = $1', [id])
+    })
+  await borrarOrden(bd)
+}
+
 export const cerrarConsulta = (bd: Bd, consulta: Consulta): Promise<void> => armarBloques(bd, consulta, true)
 
 /** Cierra las consultas cuya fecha ya pasó. Es seguro llamarla desde varios servidores a la vez. */
@@ -99,6 +128,7 @@ export async function votosDelBloque(bd: Pick<Bd, 'consultar'>, consulta: Consul
   const filas = await bd.consultar(
     'SELECT voto, credencial FROM votos WHERE consulta_id = $1 AND bloque = $2 ORDER BY seudonimo', [consulta.config.id, numero])
   if (!filas.length) throw new Aviso(404, 'No encontramos ese bloque.')
+  if (filas.some((f) => !f.voto)) throw new Aviso(410, 'Los votos de esta consulta ya se borraron: terminó el plazo de reclamos.')
   return filas as VotoFirmado[]
 }
 
