@@ -100,6 +100,7 @@ Además de lo que indica el README de criptografía:
 - Que la auditoría externa revise la búsqueda de personas aisladas al combinar tablas.
 - Límite de intentos compartido entre servidores. Hoy vive en la memoria de cada proceso.
 - Configurar proxies y monitoreo para que no guarden IP ni horario de los votos.
+- Resolver los tres puntos de la [revisión independiente](docs/piloto.md#lo-que-encontró-la-revisión-independiente): custodios que se controlen entre sí, votantes habilitados por un servicio independiente y página publicada por separado.
 - Quitar el panel de la demo: tiene en el servidor las claves de los custodios que simula, así que podría abrir votos.
 - Distribuir la herramienta del custodio firmada y por un canal independiente, y proteger el archivo de clave con una frase.
 - Exigir dos administradores para publicar o cancelar, y poder dar de baja a uno. Hoy alcanza con uno.

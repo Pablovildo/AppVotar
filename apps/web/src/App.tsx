@@ -1,6 +1,8 @@
 import type { Consulta } from '@appvotar/cripto'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, ENSAYO, ErrorApi, invitacion, type Resumen } from './api.ts'
+import { api, ENSAYO, ErrorApi, invitacion, type Comprobantes, type Resumen } from './api.ts'
+import { buscarComprobante, type Situacion } from './comprobar.ts'
+import { Icono, Marca } from './Icono.tsx'
 import { Ingreso } from './Ingreso.tsx'
 import { Resultados } from './Resultados.tsx'
 import { fecha, paraQuien, usoDeDatos } from './textos.ts'
@@ -21,6 +23,10 @@ type Vista =
 
 const SITUACION = {
   programada: 'Todavía no abrió.', abierta: '', cerrando: 'Esta consulta ya cerró.', cerrada: 'Esta consulta ya cerró.', cancelada: 'Esta consulta fue cancelada.',
+}
+
+const ESTADO: Record<Resumen['fase'], string> = {
+  programada: 'Próximamente', abierta: 'Abierta', cerrando: 'Cerrada', cerrada: 'Cerrada', cancelada: 'Cancelada',
 }
 
 export function App() {
@@ -49,6 +55,12 @@ export function App() {
   const cargar = () => ejecutar(async () => {
     const [lista, sesion] = await Promise.all([api.consultas(), api.sesion()])
     setConsultas(lista)
+    // En un celular compartido puede haber quedado abierta la sesión de otra invitación.
+    const ficha = ENSAYO && sesion.activa && invitacion.leer()
+    if (ficha && (await api.invitacion(ficha)).email !== sesion.email) {
+      await api.salir()
+      return setEmail(undefined)
+    }
     setEmail(sesion.email)
   })
   useEffect(() => void cargar(), [])
@@ -76,31 +88,41 @@ export function App() {
     switch (vista.t) {
       case 'inicio':
         return (
-          <Pantalla titulo="Tu opinión cuenta, y es secreta">
-            <Error_>{error}</Error_>
+          <Pantalla titulo="Tu opinión cuenta, y es secreta" clase="inicio">
+            <p className="bajada">Validás tu identidad una vez, votás desde el celular y tu elección se guarda cifrada.</p>
             {ENSAYO && (invitacion.leer()
-              ? <p>Este es un ensayo. Vas a votar como una persona inventada, así que no hace falta ningún dato tuyo.</p>
+              ? <p className="aviso">Este es un ensayo. Vas a votar como una persona inventada, así que no hace falta ningún dato tuyo.{email && ` Entraste como ${email}.`}</p>
               : <p className="aviso">Este es un ensayo con invitación. Para participar, abrí el enlace que te enviaron.</p>)}
+            <Error_>{error}</Error_>
             {!consultas && (error ? <Boton onClick={cargar}>Reintentar</Boton> : <p>Cargando…</p>)}
             {consultas?.map((c) => (
               <article key={c.id}>
+                <span className={`etiqueta ${c.fase}`}>{ESTADO[c.fase]}</span>
                 <h2>{c.titulo}</h2>
                 <p>{c.descripcion}</p>
-                <p className="ayuda">Organiza: {c.organizador}</p>
-                <p className="ayuda">{paraQuien(c.requisitos)} {usoDeDatos(c.desagregacion)}</p>
-                <p className="ayuda">{c.fase === 'programada' ? `Abre: ${fecha(c.abre)}` : `Cierra: ${fecha(c.cierra)}`}</p>
+                <ul className="meta">
+                  <li><Icono de="edificio" /><span>Organiza: {c.organizador}</span></li>
+                  <li><Icono de="persona" /><span>{paraQuien(c.requisitos)}</span></li>
+                  <li><Icono de="reloj" /><span>{c.fase === 'programada' ? `Abre: ${fecha(c.abre)}` : `Cierra: ${fecha(c.cierra)}`}</span></li>
+                  {c.desagregacion.dimensiones.length > 0 && <li><Icono de="barras" /><span>{usoDeDatos(c.desagregacion)}</span></li>}
+                </ul>
                 {c.fase === 'abierta'
                   ? <Boton ocupado={ocupado} onClick={() => ejecutar(() => participar(c.id))}>Participar</Boton>
                   : <p><strong>{SITUACION[c.fase]}</strong>{c.motivo && ` Motivo: ${c.motivo}`}</p>}
-                {c.fase !== 'programada' && <><p><button type="button" className="enlace" onClick={() => ir({ t: 'resultados', id: c.id })}>
-                  {c.fase === 'abierta' ? 'Ver resultados parciales' : 'Ver resultados'}
-                </button></p>
-                <p><button type="button" className="enlace" onClick={() => ir({ t: 'buscar', id: c.id })}>Verificar un comprobante</button></p></>}
+                {c.fase !== 'programada' && <div className="acciones">
+                  <button type="button" className="enlace" onClick={() => ir({ t: 'resultados', id: c.id })}>
+                    {c.fase === 'abierta' ? 'Ver resultados parciales' : 'Ver resultados'}
+                  </button>
+                  <button type="button" className="enlace" onClick={() => ir({ t: 'buscar', id: c.id })}>Verificar un comprobante</button>
+                </div>}
               </article>
             ))}
-            {consultas?.length === 0 && <p>No hay consultas por ahora.</p>}
-            <p className="ayuda">Las consultas son informativas. No son una elección oficial.</p>
-            <p><a className="enlace" href="#admin">Administrar consultas</a></p>
+            {consultas?.length === 0 && <p className="bajada">No hay consultas por ahora.</p>}
+            <ul className="garantias">
+              <li><Icono de="candado" /><h2>Tu voto sale cifrado</h2><p>Se cifra en tu dispositivo, antes de enviarse.</p></li>
+              <li><Icono de="custodios" /><h2>Solo se abren totales</h2><p>Hacen falta varios custodios independientes, y siempre de a 50 votos o más.</p></li>
+              <li><Icono de="comprobante" /><h2>Podés comprobarlo</h2><p>Con tu comprobante verificás que tu voto está incluido, sin mostrar qué elegiste.</p></li>
+            </ul>
           </Pantalla>
         )
       case 'ingreso':
@@ -122,11 +144,12 @@ export function App() {
       case 'comprobante':
         return (
           <Pantalla titulo={vista.yaHabiaVotado ? 'Ya votaste en esta consulta' : 'Tu voto quedó registrado'}>
+            <div className="logro"><Icono de="bien" /></div>
             <p>Este es tu comprobante. Sirve para verificar que tu voto está incluido.</p>
             <p className="comprobante" data-testid="comprobante">{vista.codigo}</p>
             <Copiar texto={vista.codigo} />
             <p>No muestra qué elegiste, para que nadie pueda pedirte una prueba de tu voto.</p>
-            <p>Va a aparecer en la lista pública cuando se completen los bloques de votos. Publicar de a muchos protege tu identidad.</p>
+            <p>Los votos se cuentan de a 50 o más, para proteger tu identidad. Puede pasar un tiempo hasta que figure en la lista pública.</p>
             <Boton ocupado={ocupado} onClick={salir}>Terminar y cerrar sesión</Boton>
             <p><button type="button" className="enlace" onClick={inicio}>Volver al inicio</button></p>
           </Pantalla>
@@ -146,10 +169,14 @@ export function App() {
         {PanelDemo && vista.t !== 'panel' && <button type="button" onClick={() => ir({ t: 'panel' })}>Panel de la demo</button>}
       </Simulacion>
       <header>
-        <span className="marca">AppVotar</span>
+        <Marca />
         {email && <button type="button" onClick={salir}>Cerrar sesión</button>}
       </header>
       {contenido()}
+      <footer>
+        <p>Las consultas son informativas y no vinculantes. AppVotar no es una elección oficial ni un sitio del Estado.</p>
+        {vista.t === 'inicio' && <p><a className="enlace" href="#admin">Administrar consultas</a></p>}
+      </footer>
     </>
   )
 }
@@ -169,25 +196,41 @@ function Copiar({ texto }: { texto: string }) {
 
 function Buscar({ id, volver }: { id: string; volver: () => void }) {
   const { ocupado, error, ejecutar } = useAccion()
-  const [resultado, setResultado] = useState<{ esta: boolean; publicados: number }>()
+  const [resultado, setResultado] = useState<{ s: Situacion; c: Comprobantes }>()
   return (
     <Pantalla titulo="Verificá un comprobante" volver={volver}>
       <p>Buscamos el código en este dispositivo, sin enviarlo.</p>
       <form onSubmit={alEnviar(({ codigo }) => ejecutar(async () => {
         setResultado(undefined)
-        const limpio = (s: string) => s.toUpperCase().replace(/[^0-9A-F]/g, '')
-        const { comprobantes } = await api.comprobantes(id)
-        setResultado({ esta: comprobantes.some((c) => limpio(c) === limpio(codigo!)), publicados: comprobantes.length })
+        const c = await api.comprobantes(id)
+        setResultado({ s: await buscarComprobante(c, codigo!), c })
       }))}>
         <Campo nombre="codigo" etiqueta="Código del comprobante" autoComplete="off" autoCapitalize="characters" spellCheck={false} />
         <Error_>{error}</Error_>
         <Boton ocupado={ocupado}>Buscar</Boton>
       </form>
       <div role="status">
-        {resultado && (resultado.esta
-          ? <p className="bien"><strong>El voto está incluido</strong> en la lista pública.</p>
-          : <p className="aviso"><strong>Todavía no figura.</strong> Hay {resultado.publicados} comprobantes publicados. Si votaste hace poco, puede faltar que se complete el bloque. Si no, revisá que el código esté bien escrito.</p>)}
+        {resultado && <Hallazgo {...resultado} />}
       </div>
     </Pantalla>
   )
+}
+
+function Hallazgo({ s, c }: { s: Situacion; c: Comprobantes }) {
+  const abierta = c.fase === 'abierta'
+  const { tamanioBloque } = c.consulta.config
+  switch (s.t) {
+    case 'comprobado':
+      return <p className="bien"><strong>El voto está contado.</strong> Lo revisaron y sumaron estos custodios: {s.custodios.join(', ')}. Este dispositivo comprobó sus pruebas.</p>
+    case 'contado':
+      return <p className="bien"><strong>El voto figura como contado.</strong> La prueba de su bloque no se publica, porque ayudaría a deducir votos.</p>
+    case 'registrado':
+      return !abierta && c.fase !== 'cerrando' && c.pruebas.length + c.contados.length === 0 && c.pendientes.length < tamanioBloque
+        ? <p className="bien"><strong>El voto está registrado.</strong> La consulta terminó con menos de {tamanioBloque} votos y por eso no se publican resultados.</p>
+        : <p className="bien"><strong>El voto está registrado.</strong> Falta que los custodios abran su bloque.</p>
+    case 'no-figura':
+      return abierta
+        ? <p className="aviso"><strong>Todavía no figura.</strong> Es normal si votaste hace poco. La lista empieza a los {tamanioBloque * 2} votos y crece de a {tamanioBloque}. Tu voto ya está registrado si recibiste el comprobante.</p>
+        : <p className="aviso"><strong>No figura.</strong> Revisá que el código esté bien escrito. Si está bien, avisá a quien organiza y a los custodios.</p>
+  }
 }

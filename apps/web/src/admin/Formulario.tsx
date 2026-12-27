@@ -1,4 +1,4 @@
-import { DIMENSIONES, EN_BLANCO, PISO_EDAD, PISO_VOTOS } from '@appvotar/cripto'
+import { DIMENSIONES, EN_BLANCO, MAXIMO_GRUPOS, PISO_EDAD, PISO_VOTOS, toleranciaDeCustodios } from '@appvotar/cripto'
 import { useState, type FormEvent } from 'react'
 import { DIMENSION } from '../textos.ts'
 import { Boton, Campo, Error_, Pantalla, useAccion } from '../ui.tsx'
@@ -11,12 +11,9 @@ const PROVINCIAS = [
 ]
 const DIA = 24 * 3600_000
 
-/** Entre la hora local del campo del formulario y la fecha universal que se guarda. */
-const aLocal = (iso: string) => {
-  const d = new Date(iso)
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-}
-const aIso = (local: string) => new Date(local).toISOString()
+/** Entre la hora argentina del formulario y la fecha universal que se guarda. */
+const aLocal = (iso: string) => new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 16)
+const aIso = (local: string) => new Date(`${local.slice(0, 16)}:00-03:00`).toISOString()
 
 const inicial = (d?: Detalle): Datos => {
   if (!d) {
@@ -81,7 +78,7 @@ export function Formulario({ detalle, volver, listo }: { detalle?: Detalle | und
               </div>
             ))}
             {p.opciones.length < 20 && agregar('Agregar opción', () => ponerPregunta(i, { opciones: [...p.opciones, ''] }))}
-            {f.preguntas.length > 1 && <p>{sacar(`la pregunta ${i + 1}`, () => poner({ preguntas: quitar(f.preguntas, i) }), 'Quitar pregunta')}</p>}
+            {f.preguntas.length > 1 && <p>{sacar(`la pregunta ${i + 1}`, () => poner({ preguntas: quitar(f.preguntas, i) }), 'Quitar la pregunta')}</p>}
           </fieldset>
         ))}
         {f.preguntas.length < 10 && agregar('Agregar pregunta', () => poner({ preguntas: [...f.preguntas, { texto: '', opciones: ['', ''] }] }))}
@@ -91,6 +88,7 @@ export function Formulario({ detalle, volver, listo }: { detalle?: Detalle | und
         </label>
 
         <h2>Fechas</h2>
+        <p className="ayuda">En hora argentina.</p>
         <Campo nombre="abre" etiqueta="Abre" type="datetime-local" value={aLocal(f.abre)} onChange={(e) => e.target.value && poner({ abre: aIso(e.target.value) })} />
         <Campo nombre="cierra" etiqueta="Cierra" type="datetime-local" value={aLocal(f.cierra)} onChange={(e) => e.target.value && poner({ cierra: aIso(e.target.value) })} />
 
@@ -112,7 +110,7 @@ export function Formulario({ detalle, volver, listo }: { detalle?: Detalle | und
               </div>
               <Campo nombre={`ciudad${i}`} etiqueta="Ciudad (opcional)" ayuda="Vacía, vale toda la provincia." required={false} maxLength={200}
                 value={l.ciudad} onChange={(e) => poner_({ ciudad: e.target.value })} />
-              {sacar(`el lugar ${i + 1}`, () => poner({ requisitos: { ...f.requisitos, lugares: quitar(lugares, i) } }), 'Quitar lugar')}
+              {sacar(`el lugar ${i + 1}`, () => poner({ requisitos: { ...f.requisitos, lugares: quitar(lugares, i) } }), 'Quitar el lugar')}
             </fieldset>
           )
         })}
@@ -124,7 +122,7 @@ export function Formulario({ detalle, volver, listo }: { detalle?: Detalle | und
           onChange={(e) => poner({ tamanioBloque: Number(e.target.value) })} />
         <fieldset className="grupo">
           <legend>Tablas después del cierre</legend>
-          <p className="ayuda">Opcional. Muestran cómo votó cada grupo, sin cruzar datos. Se avisa antes de votar.</p>
+          <p className="ayuda">Opcional. Muestran cómo votó cada grupo, sin cruzar datos. Se avisa antes de votar. Si esperás más de {(f.tamanioBloque * MAXIMO_GRUPOS * 0.8).toLocaleString('es-AR')} votos, usá bloques más grandes: si no, son demasiados para revisarlas y no se publican.</p>
           {DIMENSIONES.map((d) => (
             <label key={d} className="casilla">
               <input type="checkbox" checked={f.desagregacion.dimensiones.includes(d)} onChange={(e) => poner({ desagregacion: { ...f.desagregacion,
@@ -146,7 +144,10 @@ export function Formulario({ detalle, volver, listo }: { detalle?: Detalle | und
         {f.nombresCustodios.length < 9 && agregar('Agregar custodio', () => ponerCustodios([...f.nombresCustodios, '']))}
         <div className="campo">
           <label htmlFor="umbral">Cuántos hacen falta para abrir</label>
-          <p id="umbral-ayuda" className="ayuda">Más de la mitad. Si se pierden más claves de las que sobran, los resultados no se pueden recuperar.</p>
+          <p id="umbral-ayuda" className="ayuda">Más de la mitad. Si se pierden más claves de las que sobran, los resultados no se pueden recuperar. {(() => {
+            const n = toleranciaDeCustodios(f.nombresCustodios.length, f.umbral)
+            return n ? `Con esta combinación, el secreto resiste a ${n === 1 ? 'un custodio deshonesto' : `${n} custodios deshonestos`}, aunque se ${n === 1 ? 'alíe' : 'alíen'} con quien maneja el servidor.` : 'Con esta combinación, un solo custodio deshonesto aliado con quien maneja el servidor podría averiguar votos. Para una consulta real conviene 3 de 4.'
+          })()}</p>
           <select id="umbral" aria-describedby="umbral-ayuda" value={f.umbral} onChange={(e) => poner({ umbral: Number(e.target.value) })}>
             {Array.from({ length: f.nombresCustodios.length - minimo + 1 }, (_, i) => minimo + i).map((n) => <option key={n} value={n}>{n} de {f.nombresCustodios.length}</option>)}
           </select>

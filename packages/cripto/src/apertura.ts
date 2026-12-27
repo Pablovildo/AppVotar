@@ -176,6 +176,19 @@ export class Custodio {
   }
 }
 
+/** Lo que se publica de un bloque abierto: huella completa de cada voto, suma cifrada y partes de los custodios. */
+export type PruebaDeBloque = { readonly votos: readonly string[]; readonly sumas: readonly Cifrado[]; readonly partes: readonly ParteApertura[] }
+
+/**
+ * Para el público: comprueba que los custodios abrieron exactamente estos votos y recalcula el total.
+ * No necesita los votos cifrados. Que la suma salga de esos votos lo garantiza la herramienta de cada custodio.
+ */
+export async function verificarBloque(consulta: Consulta, { votos, sumas, partes }: PruebaDeBloque): Promise<Resultado> {
+  await verificarConsulta(consulta)
+  if (votos.length < consulta.config.tamanioBloque || new Set(votos).size !== votos.length) throw new Error('El bloque no es válido')
+  return combinarPartesDeApertura(consulta, { id: huella([...votos].sort()), cantidad: votos.length, sumas }, partes)
+}
+
 /** Combina las partes de los custodios. Cualquiera puede repetir este cálculo. */
 export async function combinarApertura(
   consulta: Consulta,

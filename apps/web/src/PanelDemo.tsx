@@ -78,7 +78,7 @@ export function PanelDemo({ volver, verResultados }: { volver: () => void; verRe
                 : c.pendientes
                   ? accion(`Abrir un bloque (${c.pendientes})`, async () => {
                       const r = await api.panelCustodio(p.id, c.numero)
-                      return `${c.nombre} abrió su parte del bloque ${r.bloque}. ${r.publicado ? 'El total ya es público.' : 'Falta otro custodio.'}`
+                      return `${c.nombre} abrió su parte del bloque ${r.bloque}. ${r.publicado ? 'El bloque quedó abierto.' : 'Falta otro custodio.'}`
                     })
                   : c.tablas
                     ? accion('Abrir las tablas por grupo', async () => {

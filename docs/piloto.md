@@ -85,6 +85,14 @@ Si A no se acepta, el piloto sale con B.
 
 Hacen falta dos trabajos distintos: una revisión de la criptografía y una prueba de penetración. La auditoría tiene que hacerla alguien independiente del desarrollo.
 
+### Lo que encontró la revisión independiente
+
+Antes del ensayo, una revisión hecha desde cero encontró 21 puntos. Los que se podían resolver ya están corregidos. Estos tres necesitan diseño y tienen que estar **antes del piloto**:
+
+1. **Custodios que se controlan entre sí.** Cada uno firma qué votos aceptó y los demás lo revisan antes de entregar su parte. Mientras tanto, usar **4 custodios con umbral de 3**.
+2. **Votantes habilitados por un servicio independiente**, con un registro público que permita detectar votos fabricados.
+3. **Página publicada por alguien distinto de quien opera la votación**, con la huella de cada versión a la vista.
+
 **Preguntas para la auditoría criptográfica**
 
 1. ¿La generación de claves entre custodios es segura, incluida la falla descrita en 2024?
@@ -93,7 +101,7 @@ Hacen falta dos trabajos distintos: una revisión de la criptografía y una prue
 4. ¿La revisión de las tablas por grupo deja pasar combinaciones que aíslen a alguien?
 5. ¿Quien controla el servidor puede agregar votos falsos sin que se note?
 
-Hoy la respuesta a la última es **sí**: el comprobante permite ver que tu voto está incluido, pero no que todos los demás sean de personas reales. Es la debilidad más importante que conocemos. Se reduce separando los servicios en manos distintas y publicando un registro de votos que se pueda revisar.
+Hoy la respuesta a la última es **sí**: el comprobante permite comprobar que tu voto se contó, pero no que todos los demás sean de personas reales. Es la debilidad más importante que conocemos, y también afecta el secreto: quien fabrica 49 votos de un bloque deduce el que falta. Se reduce separando los servicios en manos distintas y publicando un registro de votos que se pueda revisar.
 
 ### Operación
 

@@ -43,32 +43,48 @@ export async function prepararPlanes(bd: Bd, pedirGrupos: PedirGrupos, segundos 
   const pendientes = await bd.consultar(
     `SELECT datos FROM consultas c WHERE estado = 'cerrada' AND jsonb_array_length(config->'desagregacion'->'dimensiones') > 0
        AND NOT EXISTS (SELECT 1 FROM planes p WHERE p.consulta_id = c.id)`)
-  for (const { datos } of pendientes) {
-    const consulta = datos as Consulta
-    const { id, desagregacion } = consulta.config
-    const bloques = [...(await votosPorBloque(bd, id)).values()]
-    let tablas = bloques.length ? await pedirGrupos(consulta, bloques.flat().sort()) : []
-    // Si el conjunto no es seguro se saca una tabla, de la más detallada a la menos, y se revisa de nuevo.
-    for (const quitar of [...DIMENSIONES].reverse()) {
-      if (!tablas.length) break
-      try {
-        await revisarPlan(consulta.config, bloques, tablas, segundos)
-        break
-      } catch (error) {
-        if (!(error instanceof PlanInseguro)) throw error
-        tablas = tablas.filter((t) => t.dimension !== quitar)
-      }
+  // Una consulta con problemas no frena a las demás.
+  for (const { datos } of pendientes)
+    await prepararPlan(bd, datos, pedirGrupos, segundos).catch((e) =>
+      console.error('No se pudieron preparar las tablas de', datos.config.id, e?.code ?? e?.message))
+}
+
+async function prepararPlan(bd: Bd, consulta: Consulta, pedirGrupos: PedirGrupos, segundos: number): Promise<void> {
+  const { id, desagregacion } = consulta.config
+  const bloques = [...(await votosPorBloque(bd, id)).values()]
+  let tablas = bloques.length ? await pedirGrupos(consulta, bloques.flat().sort()) : []
+  // Si el conjunto no es seguro se saca una tabla, de la más detallada a la menos, y se revisa de nuevo.
+  for (const quitar of [...DIMENSIONES].reverse()) {
+    if (!tablas.length) break
+    try {
+      await revisarPlan(consulta.config, bloques, tablas, segundos)
+      break
+    } catch (error) {
+      if (!(error instanceof PlanInseguro)) throw error
+      tablas = tablas.filter((t) => t.dimension !== quitar)
     }
-    const omitidas = desagregacion.dimensiones.filter((d) => !tablas.some((t) => t.dimension === d))
-    await bd.consultar(
-      'INSERT INTO planes (consulta_id, tablas, omitidas, resultado) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
-      [id, tablas.length ? JSON.stringify(tablas) : null, JSON.stringify(omitidas), tablas.length ? null : '[]'])
   }
+  const omitidas = desagregacion.dimensiones.filter((d) => !tablas.some((t) => t.dimension === d))
+  await bd.consultar(
+    'INSERT INTO planes (consulta_id, tablas, omitidas, resultado) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+    [id, tablas.length ? JSON.stringify(tablas) : null, JSON.stringify(omitidas), tablas.length ? null : '[]'])
+}
+
+/** Plazo para que los custodios abran las tablas. Después se borra qué voto está en cada grupo. */
+const DIAS_PARA_ABRIR = 30
+export async function vencerPlanes(bd: Bd): Promise<void> {
+  await bd.transaccion(async (q) => {
+    const vencidos = await q.consultar(
+      `UPDATE planes p SET tablas = NULL, resultado = '[]', omitidas = c.config->'desagregacion'->'dimensiones' FROM consultas c
+       WHERE c.id = p.consulta_id AND p.resultado IS NULL AND now() > c.cierra + $1 * interval '1 day' RETURNING p.consulta_id`, [DIAS_PARA_ABRIR])
+    for (const { consulta_id } of vencidos) await q.consultar('DELETE FROM partes_plan WHERE consulta_id = $1', [consulta_id])
+  })
 }
 
 export async function avanzarCierres(bd: Bd, pedirGrupos: PedirGrupos): Promise<void> {
   await cerrarVencidas(bd)
   await prepararPlanes(bd, pedirGrupos)
+  await vencerPlanes(bd)
 }
 
 /** El plan que espera a este custodio, si hay. Los votos se piden después, bloque por bloque. */

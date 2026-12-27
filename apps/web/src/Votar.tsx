@@ -1,4 +1,4 @@
-import { cifrarVoto, EN_BLANCO, verificarConsulta, type Consulta, type Voto } from '@appvotar/cripto'
+import { cifrarVoto, comprobante, EN_BLANCO, verificarConsulta, type Consulta, type Voto } from '@appvotar/cripto'
 import { useRef, useState } from 'react'
 import { api, ErrorApi, SinConexion } from './api.ts'
 import { usoDeDatos } from './textos.ts'
@@ -35,13 +35,16 @@ export function Votar({ consulta, listo, salir, sinSesion }: Props) {
         cifrado.current = await cifrarVoto(consulta, seudonimo, elecciones)
       }
       const r = await api.votar(permiso, cifrado.current)
-      listo(r.comprobante, false)
+      // El código se calcula acá. Si el servidor respondiera otro, no guardó este voto.
+      const propio = comprobante(cifrado.current)
+      if (r.comprobante !== propio) throw new Error(`El servidor no confirmó tu voto. Anotá este código y avisá a quien organiza: ${propio}`)
+      listo(propio, false)
     } catch (e) {
       if (e instanceof ErrorApi && e.codigo === 'sin-sesion') return sinSesion()
       if (e instanceof ErrorApi && e.codigo === 'ya-voto') {
         const { permiso } = await api.permiso(consulta.config.id)
-        const { comprobante } = await api.estado(permiso)
-        if (comprobante) return listo(comprobante, true)
+        const previo = (await api.estado(permiso)).comprobante
+        if (previo) return listo(previo, true)
       }
       setDuda(e instanceof SinConexion && cifrado.current !== null)
       throw e instanceof SinConexion && cifrado.current

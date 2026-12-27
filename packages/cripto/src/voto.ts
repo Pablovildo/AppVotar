@@ -89,5 +89,6 @@ export async function verificarVoto(consulta: Consulta, voto: Voto): Promise<boo
 }
 
 /** Código de comprobante. Identifica al voto cifrado, no a la opción. */
-export const comprobante = (voto: Voto): string =>
-  huella(voto).slice(0, 24).toUpperCase().match(/.{4}/g)!.join('-')
+export const comprobante = (voto: Voto): string => comprobanteDe(huella(voto))
+export const comprobanteDe = (huellaDelVoto: string): string =>
+  huellaDelVoto.slice(0, 24).toUpperCase().match(/.{4}/g)!.join('-')

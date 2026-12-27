@@ -21,7 +21,7 @@ export function PorGrupo({ g }: { g: Grupos }) {
         </div>
         <p className="ayuda">Cada porcentaje es sobre los votos de ese grupo. {t.grupos.map((x) => `${x.nombre}: ${numero.format(x.cantidad)}`).join('. ')}.</p>
         {t.preguntas.map((p) => (
-          <div key={p.id}>
+          <div key={p.id} className="panel">
             <h3>{p.texto}</h3>
             {p.oculta && <p className="aviso">No mostramos esta tabla: en algún grupo todas las personas votaron lo mismo, y publicarla revelaría su voto.</p>}
             {p.opciones.map((o) => (
@@ -41,7 +41,7 @@ export function PorGrupo({ g }: { g: Grupos }) {
           </div>
         ))}
       </>}
-      {g.omitidas.length > 0 && <p className="ayuda">Sin tabla por {enumerar(g.omitidas)}: con estos votos no se puede publicar sin riesgo de revelar qué votó alguien. Los grupos deben tener {numero.format(g.minimo)} personas o más.</p>}
+      {g.omitidas.length > 0 && <p className="ayuda">Sin tabla por {enumerar(g.omitidas)}: no se publica si permite deducir qué votó alguien, si son demasiados votos para revisarla o si los custodios no la abrieron a tiempo. Los grupos deben tener {numero.format(g.minimo)} personas o más.</p>}
     </section>
   )
 }

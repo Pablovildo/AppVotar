@@ -61,13 +61,13 @@ it('rechaza un voto dañado o con datos de más', async () => {
 
 it('no guarda la opción, el email ni la hora junto al voto', async () => {
   const columnas = await t.bdV.consultar(`SELECT column_name AS c FROM information_schema.columns WHERE table_name = 'votos'`)
-  expect(columnas.map((x) => x.c).sort()).toEqual(['bloque', 'comprobante', 'consulta_id', 'orden', 'seudonimo', 'voto'])
+  expect(columnas.map((x) => x.c).sort()).toEqual(['bloque', 'comprobante', 'consulta_id', 'seudonimo', 'voto'])
   const todo = JSON.stringify(await t.bdV.consultar('SELECT * FROM votos'), (_k, v) => (typeof v === 'bigint' ? String(v) : v))
   for (const dato of ['Una plaza', 'Una biblioteca', 'blanco', '@']) expect(todo).not.toContain(dato)
 })
 
 it('publica comprobantes por bloque, ordenados, y todos al cierre', async () => {
-  const listar = async () => (await t.get(`votacion/consultas/${t.consulta.config.id}/comprobantes`)).comprobantes as string[]
+  const listar = async () => (await t.get(`votacion/consultas/${t.consulta.config.id}/comprobantes`)).pendientes as string[]
   // Para probar cantidades alcanza con filas de relleno.
   const rellenar = async (total: number) => {
     const [{ n }] = await t.bdV.consultar('SELECT count(*)::int AS n FROM votos') as [{ n: number }]
@@ -80,9 +80,11 @@ it('publica comprobantes por bloque, ordenados, y todos al cierre', async () => 
   expect(await listar()).toHaveLength(0)
   await rellenar(107)
   const parcial = await listar()
-  const llegada = (await t.bdV.consultar('SELECT comprobante FROM votos ORDER BY orden LIMIT 50')).map((f) => f.comprobante)
-  expect(parcial).not.toEqual(llegada)
-  expect([...parcial].sort()).toEqual([...llegada].sort())
+  expect(parcial).toHaveLength(50)
+  expect(parcial).toEqual([...parcial].sort())
+  // Quien vio llegar los votos no sabe cuáles entraron: no son los primeros 50.
+  const primeros = (await t.bdV.consultar('SELECT comprobante FROM votos WHERE bloque IS NULL')).map((f) => f.comprobante as string)
+  expect(primeros.some((c) => !c.startsWith('R') || Number(c.slice(1)) * 973 % 1000 < 50)).toBe(true)
 
   await cerrarConsulta(t.bdV, t.consulta)
   expect(await listar()).toHaveLength(107)

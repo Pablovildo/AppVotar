@@ -6,7 +6,8 @@ Personas reales votan desde su celular con **identidades inventadas**. Nadie car
 
 - Un servidor Linux con [Docker](https://docs.docker.com/engine/install/), al menos 2 GB de memoria y los puertos 80 y 443 abiertos.
 - Un dominio o subdominio que apunte a ese servidor, por ejemplo `ensayo.tudominio.org`.
-- Tres custodios, cada uno con su computadora. Mandales la [guía para custodios](guia-custodios.md).
+- Cuatro custodios, con umbral de 3, cada uno con su computadora. Con 2 de 3 también funciona, pero un custodio deshonesto aliado con quien maneja el servidor podría averiguar votos.
+- Una computadora con [Node](https://nodejs.org) 22 o superior y el proyecto descargado, para generar la herramienta de los custodios. Mandales la [guía para custodios](guia-custodios.md).
 
 Como no hay datos personales, el servidor puede estar en cualquier país. Para el piloto real eso cambia.
 
@@ -38,14 +39,18 @@ docker compose exec app npm run -s ensayo -- admin
 
 1. Creá la consulta desde el enlace anterior. Usá una pregunta simple y que no sea política.
 2. Poné la fecha de cierre real: en el ensayo no hay un botón para cerrar antes.
-3. Generá la herramienta de los custodios en tu computadora. El comando muestra dónde queda el archivo y su huella:
+3. Generá la herramienta de los custodios en tu computadora, en la carpeta del proyecto. El segundo comando muestra dónde queda el archivo y su huella:
+
+   ```bash
+   npm install
+   ```
 
    ```bash
    npm run empaquetar-custodio
    ```
 
 4. Mandale a cada custodio el archivo `custodio.mjs`, la huella y su enlace. **La huella mandala por otro medio**, por ejemplo por teléfono.
-5. Hagan una llamada con los tres custodios para generar la clave. Tienen que comparar un código en voz alta.
+5. Hagan una llamada con todos los custodios para generar la clave. Tienen que comparar un código en voz alta.
 6. Publicá la consulta.
 
 ## Invitar
@@ -58,6 +63,8 @@ docker compose exec -T app npm run -s ensayo -- invitar 150 > invitaciones.csv
 
 - Cada persona recibe **un enlace distinto**. Sirve para una sola identidad inventada.
 - Repartilos al azar y no anotes a quién le tocó cada uno: así tampoco vos sabés quién participó.
+- Si podés, que los reparta alguien que no maneje el servidor. Quien tiene todos los enlaces puede votar con ellos, y con eso alterar el total o deducir votos ajenos.
+- Si dos personas comparten el celular, que cada una abra su propio enlace: la sesión anterior se cierra sola.
 - El enlace permite recuperar la cuenta, así que no hay que publicarlo.
 - Borrá el archivo cuando termines de repartir.
 
@@ -86,7 +93,7 @@ Al final preguntá:
 
 Las preguntas 2 y 3 importan mucho: si no se entiende que el voto es secreto, hay que cambiar los textos.
 
-Con menos de 50 votos no se publica ningún resultado. Está bien: en esta ronda se prueba el uso. Para la segunda, creá una consulta nueva y más invitaciones.
+Con menos de 50 votos no se publica ningún resultado, y al verificar el comprobante la aplicación dice **Todavía no figura**. Está bien: en esta ronda se prueba el uso. Avisales que es lo esperado y fijate si el mensaje se entiende. Después del cierre va a decir que el voto está registrado. Para la segunda, creá una consulta nueva y más invitaciones.
 
 ## Segunda ronda: unas 120 personas
 
@@ -98,7 +105,9 @@ docker compose exec -T app npm run -s ensayo -- estado
 
 - Si hay muchas más cuentas que votos, la boleta o la confirmación no se entienden.
 - Si hay muchas más invitaciones abiertas que cuentas, el problema está en el alta.
-- Los primeros resultados aparecen con 100 votos y dos custodios.
+- La tabla por sexo necesita gente suficiente para no aislar a nadie. En nuestras simulaciones se pudo publicar casi siempre con 160 votos, 19 de cada 20 veces con 120 y la mitad de las veces con 105. Si es importante para el ensayo, invitá a unas 200 personas.
+- Los primeros resultados aparecen con 100 votos, cuando los abren suficientes custodios.
+- Si en un bloque todos votaron igual, no se publica hasta juntarlo con el siguiente. Elegí una pregunta con respuestas repartidas.
 
 **Control independiente:** si hacen una parte en un lugar común, poné una urna de cartón y pedí que cada persona anote su elección en un papel sin nombre. Sirve solo si votan todos ahí: los totales de papel y de la aplicación tienen que ser iguales.
 
@@ -112,17 +121,29 @@ Hacé una copia al terminar cada día. La carpeta no tiene que existir:
 
 La copia incluye las claves del servidor. Guardala fuera de él.
 
-Para probar que sirve, restaurala **en otro servidor**, con el mismo proyecto y sin datos:
+Para probar que sirve, restaurala **en otra computadora con Docker**, con el mismo proyecto y sin datos:
 
 ```bash
 ./restaurar.sh ../../copia-dia-1
 ```
 
+Iniciá solo la aplicación, sin la parte pública. Así no interfiere con el servidor real:
+
+```bash
+docker compose up -d --build app
+```
+
+```bash
+docker compose exec -T app npm run -s ensayo -- estado
+```
+
+Los números tienen que ser iguales a los que mostraba el servidor real al hacer la copia. Después borrá esta instalación de prueba, **en esa computadora**: tiene las claves.
+
 **No reemplaces un ensayo en marcha por una copia vieja.** Se pierden los votos posteriores. Además, los custodios se van a negar a abrir bloques distintos de los que ya abrieron.
 
 ## Terminar
 
-1. Esperá el cierre y pediles a dos custodios que abran los bloques y las tablas que falten.
+1. Esperá el cierre y pediles a los custodios que abran los bloques y las tablas que falten. Tienen 30 días: después las tablas se borran.
 2. Completá el resultado:
 
 | Criterio | Meta | Resultado |

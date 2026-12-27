@@ -20,11 +20,18 @@ const teclado = createInterface({ input: process.stdin, output: process.stdout }
 // Leer por líneas, y no con question(), conserva las respuestas que llegan antes de tiempo.
 const respuestas = teclado[Symbol.asyncIterator]()
 async function confirma(texto: string): Promise<boolean> {
-  process.stdout.write(`${texto} (s/n) `)
-  const { value, done } = await respuestas.next()
-  return !done && value.trim().toLowerCase() === 's'
+  for (;;) {
+    process.stdout.write(`${texto} (s/n) `)
+    const { value, done } = await respuestas.next()
+    if (done) throw new Error('No hubo respuesta')
+    const r = value.trim().toLowerCase()
+    if (['s', 'si', 'sí'].includes(r)) return true
+    if (['n', 'no'].includes(r)) return false
+    console.log('Escribí s para sí o n para no, y Enter.')
+  }
 }
-const fecha = (iso: string) => new Date(iso).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short' })
+const fecha = (iso: string) =>
+  `${new Date(iso).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' })} (hora argentina)`
 
 try {
   if (enlace) {
@@ -33,7 +40,12 @@ try {
       aceptar: (c, nombre) => {
         console.log(`\n${nombre}, te invitan a custodiar los resultados de:\n\n  ${c.titulo}\n  Organiza: ${c.organizador}`)
         for (const p of c.preguntas) console.log(`  - ${p.texto} ${p.opciones.join(' / ')}`)
-        console.log(`  Abre: ${fecha(c.abre)}\n  Cierra: ${fecha(c.cierra)}\n  Custodios: ${c.nombresCustodios.join(', ')}. Hacen falta ${c.umbral}.\n`)
+        console.log(`  Abre: ${fecha(c.abre)}\n  Cierra: ${fecha(c.cierra)}\n  Custodios: ${c.nombresCustodios.join(', ')}. Hacen falta ${c.umbral}.`)
+        const { edadMinima, lugares } = c.requisitos
+        console.log(`  Participan: desde ${edadMinima} años, ${lugares.map((l) => l.ciudad ? `${l.ciudad} (${l.provincia})` : l.provincia).join(', ') || 'de todo el país'}`)
+        console.log(`  Bloques de ${c.tamanioBloque} votos o más`)
+        const { dimensiones, minimo } = c.desagregacion
+        console.log(dimensiones.length ? `  Tablas al cierre por ${dimensiones.join(', ')}, en grupos de ${minimo} o más\n` : '  Sin tablas por grupo\n')
         return confirma('¿Aceptás?')
       },
     })
@@ -58,7 +70,7 @@ try {
       for (const b of pendientes) {
         if (!(await confirma(`¿Abrir el total del bloque ${b.numero}, de ${b.cantidad} votos?`))) continue
         console.log('Verificando los votos…')
-        console.log((await h.abrir(b)) ? 'Listo. El total ya es público.' : 'Listo. Faltan otros custodios.')
+        console.log((await h.abrir(b)) ? 'Listo. El bloque quedó abierto.' : 'Listo. Faltan otros custodios.')
       }
       const plan = await h.tablas()
       if (plan) {

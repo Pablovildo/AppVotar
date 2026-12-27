@@ -16,21 +16,27 @@ export interface Bd {
 export async function abrirBd(url?: string, carpeta?: string): Promise<Bd> {
   if (url) {
     const pool = new pg.Pool({ connectionString: url })
+    // Sin esto, un reinicio de la base termina también este proceso. El próximo pedido abre otra conexión.
+    const cortada = (e: Error & { code?: string }) => console.error('Se cortó una conexión con la base', e.code ?? '')
+    pool.on('error', cortada)
     return {
       consultar: async (sql, p) => (await pool.query(sql, p)).rows,
       ejecutar: async (sql) => void (await pool.query(sql)),
       async transaccion(f) {
         const cliente = await pool.connect()
+        cliente.on('error', cortada)
+        let rota: Error | undefined
         try {
           await cliente.query('BEGIN')
           const r = await f({ consultar: async (sql, p) => (await cliente.query(sql, p)).rows as any })
           await cliente.query('COMMIT')
           return r
         } catch (error) {
-          await cliente.query('ROLLBACK')
+          await cliente.query('ROLLBACK').catch((e) => { rota = e }) // Importa el error original, no este.
           throw error
         } finally {
-          cliente.release()
+          cliente.off('error', cortada)
+          cliente.release(rota)
         }
       },
       cerrar: () => pool.end(),

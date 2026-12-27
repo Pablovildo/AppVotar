@@ -158,8 +158,8 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
       const ficha = nuevaFicha()
       const dni = hmac(o.claveDni, numero)
       await bd.consultar(
-        `INSERT INTO tramites (ficha_hash, dni_hmac, persona, vence) VALUES ($1, $2, $3, now() + interval '20 minutes')`,
-        [sha(ficha), dni, JSON.stringify(persona)])
+        `INSERT INTO tramites (ficha_hash, dni_hmac, persona, email, vence) VALUES ($1, $2, $3, $4, now() + interval '20 minutes')`,
+        [sha(ficha), dni, JSON.stringify(persona), o.soloInvitados ? emailDe(numero) : null])
       const existentes = await bd.consultar('SELECT 1 FROM cuentas WHERE dni_hmac = $1', [dni])
       return { ficha, nombre, yaTeniaCuenta: existentes.length > 0 }
     })
@@ -170,8 +170,9 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
     async ({ body }) => {
       const codigo = nuevoCodigo()
       const email = normalizar(body.email)
-      // Así nadie deja un email real por error.
-      if (o.soloInvitados && !email.endsWith(emailDe(''))) throw new Aviso(422, 'En el ensayo se usa solo el email de prueba.')
+      // Así nadie deja un email real por error ni ocupa el de otra invitación.
+      const [propio] = o.soloInvitados ? await bd.consultar('SELECT email FROM tramites WHERE ficha_hash = $1', [sha(body.ficha)]) : []
+      if (propio && propio.email !== email) throw new Aviso(422, 'En el ensayo se usa solo el email de prueba.')
       const filas = await bd.consultar(
         `UPDATE tramites SET email = $2, clave_hash = $3, codigo_hash = $4, envios = envios + 1, intentos = 0
          WHERE ficha_hash = $1 AND dni_hmac IS NOT NULL AND envios < 3 AND vence > now() RETURNING 1`,

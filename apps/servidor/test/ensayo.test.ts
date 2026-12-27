@@ -42,6 +42,9 @@ describe('ensayo con invitación', () => {
     // Un email propio se rechaza y no queda guardado.
     expect((await post('cuenta', { ficha, email: 'persona@correo.example', clave: 'una clave larga' })).statusCode).toBe(422)
     expect(JSON.stringify(await bases[0]!.consultar('SELECT * FROM tramites'))).not.toContain('correo.example')
+    // Tampoco se puede ocupar el email de otra invitación.
+    const otro = (await post('invitacion', { invitacion: fichas[1]! })).json().email
+    expect((await post('cuenta', { ficha, email: otro, clave: 'una clave larga' })).statusCode).toBe(422)
     const c = await post('cuenta', { ficha, email: a.email, clave: 'una clave larga' })
     expect((await post('codigo', { ficha, codigo: c.json().emailSimulado.codigo })).statusCode).toBe(200)
   })

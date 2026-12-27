@@ -9,7 +9,7 @@ import { leerPermiso, type Permiso } from '../permisos.ts'
 import {
   buscarConsulta, confirmarClave, custodioPorFicha, FASE, inscribirCustodio, leerCeremonia, leerInvitacion, prepararVotacion, recibirSobres,
 } from './consultas.ts'
-import { armarBloques, bloquesParaCustodio, leerResultados, recibirParte, votosDelBloque } from './escrutinio.ts'
+import { armarBloques, bloquesParaCustodio, leerComprobantes, leerResultados, recibirParte, votosDelBloque } from './escrutinio.ts'
 import { avanzarCierres, leerGrupos, planParaCustodio, recibirPartesDelPlan, type PedirGrupos } from './tablas.ts'
 
 export type OpcionesVotacion = { bd: Bd; pedirGrupos: PedirGrupos; clavePermisos: KeyObject; maximoPorMinuto?: number }
@@ -103,13 +103,9 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
     return { ...(await leerResultados(bd, consulta)), grupos: await leerGrupos(bd, consulta), fase, motivo }
   })
 
-  // Se publica por bloques, en orden alfabético y con el total redondeado al bloque:
-  // así la lista no revela cuándo entró cada voto.
   app.get<{ Params: { id: string } }>('/consultas/:id/comprobantes', async ({ params }) => {
-    await buscar(params.id)
-    const filas = await bd.consultar(
-      'SELECT comprobante FROM votos WHERE consulta_id = $1 AND bloque IS NOT NULL ORDER BY comprobante', [params.id])
-    return { comprobantes: filas.map((f) => f.comprobante as string) }
+    const { consulta, fase } = await buscar(params.id)
+    return { consulta, fase, ...(await leerComprobantes(bd, consulta)) }
   })
 
   // Permite saber si el voto quedó registrado después de un corte de conexión.

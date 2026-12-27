@@ -12,4 +12,5 @@ for b in identidad votacion; do
 done
 for b in identidad votacion; do docker compose exec -T bd pg_restore -U postgres --exit-on-error -d "$b" < "$copia/$b.dump"; done
 docker compose run --rm -T --no-deps app sh -c 'umask 077; [ ! -e /datos/secretos.json ] && cat > /datos/secretos.json' < "$copia/secretos.json"
-echo "Restaurado. Ahora: docker compose up -d --build"
+echo "Restaurado. Para revisar la copia sin publicarla: docker compose up -d --build app"
+echo "Para reemplazar al servidor anterior, ya apagado: docker compose up -d --build"

@@ -1,8 +1,9 @@
 import { ENSAYO } from './api.ts'
+import { Icono } from './Icono.tsx'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 /** Una pantalla: título con foco (para lectores de pantalla), contenido y botón de volver. */
-export function Pantalla(p: { titulo: string; paso?: string; volver?: (() => void) | undefined; children: ReactNode }) {
+export function Pantalla(p: { titulo: string; paso?: string; clase?: string; volver?: (() => void) | undefined; children: ReactNode }) {
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.title = `${p.titulo} | AppVotar`
@@ -10,12 +11,25 @@ export function Pantalla(p: { titulo: string; paso?: string; volver?: (() => voi
     h1.current?.focus()
   }, [p.titulo])
   return (
-    <main>
-      {p.volver && <button type="button" className="volver" onClick={p.volver}>Volver</button>}
-      {p.paso && <p className="paso">{p.paso}</p>}
+    <main className={p.clase}>
+      {p.volver && <button type="button" className="volver" onClick={p.volver}><Icono de="atras" />Volver</button>}
+      {p.paso && <Paso texto={p.paso} />}
       <h1 ref={h1} tabIndex={-1}>{p.titulo}</h1>
       {p.children}
     </main>
+  )
+}
+
+/** "Paso 2 de 4" con su barra de avance. */
+function Paso({ texto }: { texto: string }) {
+  const [actual, total] = texto.match(/\d+/g)!.map(Number) as [number, number]
+  return (
+    <div className="paso">
+      {texto}
+      <div className="paso-barra" aria-hidden="true">
+        {Array.from({ length: total }, (_, i) => <span key={i} className={i < actual ? 'hecho' : undefined} />)}
+      </div>
+    </div>
   )
 }
 

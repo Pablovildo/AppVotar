@@ -1,4 +1,4 @@
-import type { ConfigConsulta, Consulta, Dimension, Requisitos, Voto } from '@appvotar/cripto'
+import type { ConfigConsulta, Consulta, Dimension, PruebaDeBloque, Requisitos, Voto } from '@appvotar/cripto'
 
 /** El servidor respondió que no. El mensaje se puede mostrar tal cual. */
 export class ErrorApi extends Error {
@@ -36,6 +36,7 @@ export type Resultados = {
   titulo: string; grupos: Grupos | null; fase: Fase; motivo: string | null; huella: string; custodios: string[]; tamanioBloque: number; umbral: number; contados: number; enEspera: number
   preguntas: { id: string; texto: string; opciones: { nombre: string; votos: number }[] }[]
 }
+export type Comprobantes = { consulta: Consulta; fase: Fase; pruebas: PruebaDeBloque[]; contados: string[]; pendientes: string[] }
 export type Tabla = {
   dimension: Dimension
   grupos: { nombre: string; cantidad: number }[]
@@ -63,7 +64,7 @@ export const api = {
   consultas: () => pedir<Resumen[]>('votacion/consultas'),
   consulta: (id: string) => pedir<{ consulta: Consulta; fase: Fase }>(`votacion/consultas/${encodeURIComponent(id)}`),
   comprobantes: (id: string) =>
-    pedir<{ comprobantes: string[] }>(`votacion/consultas/${encodeURIComponent(id)}/comprobantes`),
+    pedir<Comprobantes>(`votacion/consultas/${encodeURIComponent(id)}/comprobantes`),
   resultados: (id: string) => pedir<Resultados>(`votacion/consultas/${encodeURIComponent(id)}/resultados`),
   paneles: () => pedir<{ id: string; titulo: string }[]>('demo/'),
   panel: (id: string) => pedir<Panel>(`demo/${id}`),

@@ -36,7 +36,7 @@ export function Detalle({ id, volver, editar }: { id: string; volver: () => void
 
   return (
     <Pantalla titulo={c.titulo} volver={volver}>
-      <p><span className="etiqueta">{FASES[d.fase]}</span></p>
+      <p><span className={`etiqueta ${d.fase}`}>{FASES[d.fase]}</span></p>
       <Error_>{error}</Error_>
 
       {d.estado === 'borrador' && <section>

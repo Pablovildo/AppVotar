@@ -4,7 +4,7 @@ Versión 0.2, aprobada. Los puntos marcados **[Supuesto]** fueron propuestos por
 
 ## 1. Qué es
 
-Plataforma web para consultas abiertas y no vinculantes. Una persona valida su identidad con el DNI, vota una sola vez por consulta y nadie, tampoco el administrador, puede saber qué votó.
+Plataforma web para consultas abiertas y no vinculantes. Una persona valida su identidad con el DNI, vota una sola vez por consulta y su elección queda cifrada: el administrador de consultas no puede leerla. Qué hace falta para romper ese secreto está en la [sección 6](#límites-que-hay-que-comunicar).
 
 No es un sistema de voto electoral oficial. Su seguridad no debe presentarse como equivalente a la de una elección.
 
@@ -70,7 +70,7 @@ Antes de votar ve en lenguaje simple qué datos se usan y si los resultados se v
 - **RF-10** Aceptar un solo voto por persona y por consulta, también ante doble clic, reintentos o pedidos simultáneos.
 - **RF-11** Cifrar el voto en el dispositivo. El servidor nunca recibe la opción elegida.
 - **RF-12** Rechazar votos mal formados mediante una prueba criptográfica que no revela el contenido.
-- **RF-13** Entregar un código de comprobante y publicar la lista por lotes, en orden aleatorio y sin hora.
+- **RF-13** Entregar un código de comprobante y publicar la lista por bloques, sin hora ni orden de llegada. De cada bloque se publican las pruebas de los custodios, para que el dispositivo compruebe que el voto se contó y recalcule los totales.
 
 ### Resultados
 
@@ -82,6 +82,7 @@ Antes de votar ve en lenguaje simple qué datos se usan y si los resultados se v
 - **RF-19** Si en un grupo todos votaron igual, ocultar la tabla completa de esa pregunta: revelaría el voto de cada integrante, y esconder solo ese grupo se deduce del total.
 - **RF-20** En consultas con varias preguntas, contar cada una por separado. Nunca mostrar combinaciones de respuestas.
 - **RF-21** Aplicar las mismas reglas a lo que ve el administrador y a lo que ve el público. **[Supuesto]**
+- **RF-22** Si en un bloque todos votaron igual, no publicarlo solo: esperar al siguiente y publicarlos juntos, sin la prueba de cada uno. Al cierre se publica todo, porque ya no hay con qué unirlo.
 
 ## 6. Cómo se protege el secreto
 
@@ -97,8 +98,10 @@ Funciona así:
 | Quién | Qué puede saber |
 |---|---|
 | Público | Totales y lista de comprobantes |
-| Administrador | Quién participó, nunca qué votó |
+| Administrador de consultas | Cuántas personas participaron, no qué votaron |
+| Quien maneja el servidor | Quién participó. Para saber qué votó alguien tiene que hacer trampa: ver los límites |
 | Un custodio solo | Nada adicional |
+| Un custodio aliado con quien maneja el servidor | Con 2 de 3, podría averiguar votos. Con 3 de 4, no |
 | Quien robe la base | Datos personales y participación, no el voto |
 | Suficientes custodios coludidos, con acceso a la base | Podrían descifrar votos |
 
@@ -106,8 +109,10 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 
 ### Reglas que surgieron de la prueba técnica
 
-- **El umbral debe ser más de la mitad de los custodios.** Con 2 de 5, dos custodios podrían abrir un bloque y otros dos el mismo bloque más un voto. La resta revelaría ese voto. Con mayoría, siempre hay alguien en común que se niega.
+- **El umbral debe ser más de la mitad de los custodios.** Con 2 de 5, dos custodios podrían abrir un bloque y otros dos el mismo bloque más un voto. La resta revelaría ese voto. Con mayoría, siempre hay alguien en común que se niega, **si es honesto**.
+- **Para resistir a un custodio deshonesto hacen falta 3 de 4.** En general, `2 × umbral − custodios` tiene que ser mayor que la cantidad de deshonestos que se quiere resistir: 2 de 3 y 3 de 5 no resisten a ninguno que se alíe con el servidor; 3 de 4 resiste a uno y 4 de 5, a dos.
 - **Un custodio no abre dos conjuntos que se superpongan.** Por la misma razón, debe recordar para siempre qué votos ya contó.
+- **Los votos de un bloque se eligen al azar entre los que esperan.** Quien vio votar a alguien no sabe en qué bloque está.
 - **La composición de un bloque se fija una sola vez.** Si se recalculara, un voto demorado podría entrar en un bloque ya abierto y la diferencia lo revelaría.
 - **Los custodios comparan un código antes de intercambiar partes de clave.** El servidor hace de cartero y podría cambiar las claves en el camino. Si lo hace, los códigos no coinciden. Tienen que compararlo por teléfono o en persona.
 - **El sistema no puede saber si los custodios son independientes.** Un administrador podría usar él mismo todas las invitaciones. Por eso los nombres son públicos, y cada custodio debe confirmar en público la huella de la consulta.
@@ -117,7 +122,10 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 
 - **Presión o compra de votos:** al votar desde casa, alguien puede mirar la pantalla. El comprobante sin opción lo dificulta, no lo impide.
 - **Celular infectado:** un programa malicioso puede ver o cambiar el voto antes del cifrado.
-- **Votantes falsos:** un operador deshonesto podría inventar identidades. Se reduce con validaciones firmadas por el proveedor y auditoría externa.
+- **Página alterada:** el código que cifra el voto lo entrega el servidor. Quien lo controla podría enviarle a una persona una página modificada que revele su voto. Es un límite de toda votación por web. Se reduce separando quién publica la página de quién opera la votación y publicando la huella de cada versión.
+- **Votantes falsos:** un operador deshonesto podría inventar identidades. No solo cambia el total: **también debilita el secreto**. Si 49 votos de un bloque de 50 son suyos, por resta conoce el que falta. El mínimo de 50 protege frente al público, no frente a quien puede fabricar votantes. Se reduce con validaciones firmadas por un servicio de identidad independiente y auditoría externa.
+- **Resultado unánime:** si al cierre todos votaron igual, el total lo dice. No hay cifrado que lo evite.
+- **Tablas sin abrir:** si los custodios no abren las tablas en 30 días, se borran, para no conservar a qué grupo pertenece cada voto.
 - **Grupos chicos:** con pocos votos, un resultado casi unánime dice mucho sobre cada persona, por más cifrado que haya.
 
 ## 7. Seguridad

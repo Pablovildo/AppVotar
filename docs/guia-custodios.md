@@ -25,7 +25,7 @@ Necesitás una computadora con Windows, Mac o Linux. No hace falta saber program
 
 ## Día 1: generar la clave
 
-Háganlo los tres custodios en la misma llamada.
+Háganlo todos los custodios en la misma llamada.
 
 1. Ejecutá esto con el enlace que recibiste, entre comillas:
 
@@ -33,14 +33,14 @@ Háganlo los tres custodios en la misma llamada.
    node custodio.mjs "ENLACE" mi-clave.json
    ```
 
-2. Leé los datos de la consulta. Si son correctos, escribí `s` y Enter.
+2. Leé los datos de la consulta: preguntas, fechas, quién participa, tamaño de los bloques y tablas. Si coinciden con lo anunciado, escribí `s` y Enter.
 3. Cuando todos hayan hecho el paso anterior, ejecutá:
 
    ```bash
    node custodio.mjs mi-clave.json
    ```
 
-4. Aparece un código. **Léanlo en voz alta y compárenlo completo.** Si es igual para los tres, escribí `s`. Si es distinto, escribí `n`, no sigan y avisen: alguien pudo haber cambiado una clave.
+4. Aparece un código. **Léanlo en voz alta y compárenlo completo.** Si es igual para todos, escribí `s`. Si es distinto, escribí `n`, no sigan y avisen: alguien pudo haber cambiado una clave.
 5. Repetí el comando del paso 3 hasta que diga **Clave lista**.
 
 A la última persona que se suma el código le aparece antes. Que espere a los demás para responder.
@@ -72,6 +72,7 @@ node custodio.mjs mi-clave.json
 | Los códigos no coinciden | No sigan. Avisen a todos los custodios |
 | El servidor muestra una clave que no es la tuya | No sigas. Avisá a todos los custodios |
 | Esta invitación ya se usó | Si no fuiste vos, avisá: alguien ocupó tu lugar |
+| Falta el archivo .abiertos o no es el último | No sigas. Buscá la copia más reciente de los dos archivos |
 | Algún voto ya se contó en otra apertura | No insistas. Avisá a los demás custodios |
 | Esta credencial ya se está usando en otra ventana | Cerrá la otra terminal |
 | No se pudo conectar | Revisá tu conexión y repetí el comando. No se pierde nada |

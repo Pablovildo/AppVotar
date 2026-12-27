@@ -13,7 +13,7 @@ export type Estado = 'borrador' | 'claves' | 'publicada' | 'cerrada' | 'cancelad
 /** Lo que ve el público: "publicada" se abre y se cierra sola según las fechas. */
 export type Fase = 'programada' | 'abierta' | 'cerrando' | 'cerrada' | 'cancelada'
 
-// Sin fechas de votos, IP ni datos personales. "orden" existe solo para armar los bloques.
+// Sin fechas de votos, orden de llegada, IP ni datos personales.
 const ESQUEMA = `
 CREATE TABLE IF NOT EXISTS consultas (
   id text PRIMARY KEY,
@@ -40,13 +40,13 @@ CREATE TABLE IF NOT EXISTS custodios (
 CREATE TABLE IF NOT EXISTS votos (
   consulta_id text NOT NULL REFERENCES consultas,
   seudonimo text NOT NULL,
-  orden bigint GENERATED ALWAYS AS IDENTITY,
   comprobante text NOT NULL,
   voto jsonb NOT NULL,
   bloque int, -- Se asigna una sola vez. Vacío: todavía espera su bloque.
   PRIMARY KEY (consulta_id, seudonimo)
 );
-CREATE INDEX IF NOT EXISTS votos_por_bloque ON votos (consulta_id, bloque, orden);
+ALTER TABLE votos DROP COLUMN IF EXISTS orden; -- De versiones anteriores.
+CREATE INDEX IF NOT EXISTS votos_del_bloque ON votos (consulta_id, bloque);
 CREATE TABLE IF NOT EXISTS bloques (
   consulta_id text NOT NULL REFERENCES consultas,
   numero int NOT NULL,
@@ -61,7 +61,15 @@ CREATE TABLE IF NOT EXISTS partes (
   parte jsonb NOT NULL,
   PRIMARY KEY (consulta_id, bloque, custodio),
   FOREIGN KEY (consulta_id, bloque) REFERENCES bloques
-);`
+);
+-- "prueba": lo que se publica para que cualquiera compruebe el bloque.
+-- "tanda": bloques que se publican juntos. Vacía: todavía no es público.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'bloques' AND column_name = 'tanda') THEN
+    ALTER TABLE bloques ADD COLUMN prueba jsonb, ADD COLUMN tanda int;
+    UPDATE bloques SET tanda = numero WHERE resultado IS NOT NULL;
+  END IF;
+END $$;`
 export const prepararVotacion = (bd: Bd) => bd.ejecutar(ESQUEMA + ESQUEMA_TABLAS)
 
 export const sha = (s: string) => createHash('sha256').update(s).digest('hex')

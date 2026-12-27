@@ -5,7 +5,7 @@ import { armarTablas, type Votante } from '../src/identidad/grupos.ts'
 import { gruposDe } from '../src/identidad/servicio.ts'
 import { cerrarConsulta } from '../src/votacion/escrutinio.ts'
 import { guardarVoto } from '../src/votacion/servicio.ts'
-import { leerGrupos, prepararPlanes, type PedirGrupos } from '../src/votacion/tablas.ts'
+import { leerGrupos, prepararPlanes, vencerPlanes, type PedirGrupos } from '../src/votacion/tablas.ts'
 import { preparar } from './ayuda.ts'
 
 const TODAS = { dimensiones: ['sexo', 'edad', 'provincia', 'ciudad'] as const, minimo: 50 }
@@ -111,10 +111,29 @@ describe('casos que no se publican', () => {
     for (let i = 0; i < 100; i++) await guardarVoto(t.bdV, t.consulta, `s${String(i).padStart(3, '0')}`,
       await cifrarVoto(t.consulta, `s${String(i).padStart(3, '0')}`, { destino: i < 50 ? 'Una plaza' : i % 2 ? 'Una plaza' : 'Voto en blanco' }))
     await cerrarConsulta(t.bdV, t.consulta)
+    // Los bloques se arman al azar: acá se fijan para armar el caso.
+    await t.bdV.consultar(`UPDATE votos SET bloque = CASE WHEN seudonimo < 's050' THEN 1 ELSE 2 END`)
   }, 60_000)
   afterAll(() => t.cerrar())
   const s = (f: (i: number) => boolean) => Array.from({ length: 100 }, (_, i) => i).filter(f).map((i) => `s${String(i).padStart(3, '0')}`)
   const tabla = (dimension: 'sexo' | 'edad', f: (i: number) => boolean): Tabla => ({ dimension, grupos: [{ nombre: 'a', votos: s(f) }, { nombre: 'b', votos: s((i) => !f(i)) }] })
+
+  it('si nadie abre las tablas a tiempo, borra qué voto está en cada grupo', async () => {
+    const otra = await preparar(undefined, { desagregacion: { dimensiones: ['sexo'], minimo: 50 } })
+    const { id } = otra.consulta.config
+    await cerrarConsulta(otra.bdV, otra.consulta)
+    await otra.bdV.consultar(`INSERT INTO planes VALUES ($1, '[{"dimension":"sexo","grupos":[]}]', '[]', NULL)`, [id])
+    await vencerPlanes(otra.bdV)
+    expect((await otra.bdV.consultar('SELECT tablas FROM planes'))[0]!.tablas).not.toBeNull()
+    await otra.bdV.consultar(`UPDATE consultas SET cierra = now() - interval '31 days'`)
+    await vencerPlanes(otra.bdV)
+    expect(await otra.bdV.consultar('SELECT tablas, omitidas, resultado FROM planes')).toEqual([{ tablas: null, omitidas: ['sexo'], resultado: [] }])
+    await otra.cerrar()
+  }, 60_000)
+
+  it('una consulta con problemas no frena las tablas de las demás', async () => {
+    await expect(prepararPlanes(t.bdV, async () => { throw new Error('Hay votos sin cuenta') }, 0.2)).resolves.toBeUndefined()
+  })
 
   it('saca la tabla que permite aislar a alguien y publica el resto; un grupo unánime oculta toda la tabla', async () => {
     // "edad" cambia de lugar a un votante de cada bloque: restando se los aísla. "sexo" coincide con los bloques.

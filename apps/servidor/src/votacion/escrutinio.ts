@@ -1,7 +1,7 @@
 // Armado de bloques, partes de los custodios y resultados.
 import {
-  bloquesPublicables, combinarPartesDeApertura, sumarVotos, verificarParte,
-  type Consulta, type ParteApertura, type Resultado, type Voto,
+  bloquesPublicables, combinarPartesDeApertura, huella, sumarVotos, verificarParte,
+  type Consulta, type ParteApertura, type PruebaDeBloque, type Resultado, type Voto,
 } from '@appvotar/cripto'
 import type { Bd } from '../bd.ts'
 import { Aviso } from '../http.ts'
@@ -9,6 +9,7 @@ import { Aviso } from '../http.ts'
 /**
  * Asigna votos a bloques. La asignación es definitiva: si se calculara cada vez, un voto
  * demorado podría cambiar un bloque ya abierto y la diferencia lo revelaría.
+ * Los votos se eligen al azar entre los que esperan, para que quien los vio llegar no sepa en cuál están.
  */
 export async function armarBloques(bd: Bd, consulta: Consulta, cerrar = false): Promise<void> {
   const { id, tamanioBloque } = consulta.config
@@ -32,7 +33,7 @@ export async function armarBloques(bd: Bd, consulta: Consulta, cerrar = false): 
       await q.consultar('INSERT INTO bloques (consulta_id, numero, cantidad) VALUES ($1, $2, $3)', [id, numero, hasta - desde])
       await q.consultar(
         `UPDATE votos SET bloque = $2 WHERE consulta_id = $1 AND seudonimo IN (
-           SELECT seudonimo FROM votos WHERE consulta_id = $1 AND bloque IS NULL ORDER BY orden LIMIT $3)`,
+           SELECT seudonimo FROM votos WHERE consulta_id = $1 AND bloque IS NULL ORDER BY gen_random_uuid() LIMIT $3)`,
         [id, numero, hasta - desde])
     }
   })
@@ -63,13 +64,37 @@ export async function votosDelBloque(bd: Pick<Bd, 'consultar'>, consulta: Consul
   return filas.map((f) => f.voto)
 }
 
-/** Guarda la parte de un custodio. Con las suficientes, publica el total. Devuelve si el bloque quedó abierto. */
+const unanime = (r: Resultado, cantidad: number) => Object.values(r).some((p) => Object.values(p).includes(cantidad))
+
+const acumular = (consulta: Consulta, resultados: Resultado[]): Resultado =>
+  Object.fromEntries(consulta.config.preguntas.map((p) => [
+    p.id, Object.fromEntries(p.opciones.map((o) => [o, resultados.reduce((s, r) => s + r[p.id]![o]!, 0)]))]))
+
+/**
+ * Publica juntos los bloques abiertos que esperan. Si en alguna pregunta todos votaron igual, publicarlos
+ * revelaría cada voto: se espera al próximo bloque. Al final se publica todo, porque ya no hay con qué unirlos.
+ */
+async function publicarTanda(q: Pick<Bd, 'consultar'>, consulta: Consulta): Promise<void> {
+  const { id } = consulta.config
+  const bloques = await q.consultar('SELECT numero, cantidad, resultado, tanda FROM bloques WHERE consulta_id = $1 ORDER BY numero', [id])
+  const esperan = bloques.filter((b) => b.resultado && b.tanda === null)
+  const [{ estado }] = await q.consultar('SELECT estado FROM consultas WHERE id = $1', [id]) as [{ estado: string }]
+  const ultima = estado === 'cerrada' && bloques.every((b) => b.resultado)
+  const cantidad = esperan.reduce((s, b) => s + b.cantidad, 0)
+  if (!esperan.length || (!ultima && unanime(acumular(consulta, esperan.map((b) => b.resultado)), cantidad))) return
+  await q.consultar('UPDATE bloques SET tanda = $2 WHERE consulta_id = $1 AND resultado IS NOT NULL AND tanda IS NULL', [id, esperan[0]!.numero])
+}
+
+/** Guarda la parte de un custodio. Con las suficientes, abre el total. Devuelve si el bloque quedó abierto. */
 export async function recibirParte(bd: Bd, consulta: Consulta, numero: number, parte: ParteApertura): Promise<boolean> {
   const { id, umbral } = consulta.config
   // Los votos se verificaron al recibirlos, y cada custodio los verifica otra vez por su cuenta.
-  const conjunto = sumarVotos(consulta, await votosDelBloque(bd, consulta, numero))
+  const votos = await votosDelBloque(bd, consulta, numero)
+  const conjunto = sumarVotos(consulta, votos)
   if (!(await verificarParte(consulta, conjunto, parte))) throw new Aviso(422, 'La parte del custodio no es válida.')
   return bd.transaccion(async (q) => {
+    // De a uno por consulta: dos bloques que se abren a la vez tienen que verse para decidir la tanda.
+    await q.consultar('SELECT pg_advisory_xact_lock(hashtext($1))', [id])
     const [b] = await q.consultar(
       'SELECT resultado IS NOT NULL AS abierto FROM bloques WHERE consulta_id = $1 AND numero = $2 FOR UPDATE', [id, numero])
     if (b!.abierto) return true
@@ -78,8 +103,11 @@ export async function recibirParte(bd: Bd, consulta: Consulta, numero: number, p
       [id, numero, parte.custodio, JSON.stringify(parte)])
     const partes = await q.consultar('SELECT parte FROM partes WHERE consulta_id = $1 AND bloque = $2 ORDER BY custodio', [id, numero])
     if (partes.length < umbral) return false
-    const resultado = await combinarPartesDeApertura(consulta, conjunto, partes.map((p) => p.parte))
-    await q.consultar('UPDATE bloques SET resultado = $3 WHERE consulta_id = $1 AND numero = $2', [id, numero, JSON.stringify(resultado)])
+    const prueba: PruebaDeBloque = { votos: votos.map(huella).sort(), sumas: conjunto.sumas, partes: partes.map((p) => p.parte) }
+    const resultado = await combinarPartesDeApertura(consulta, conjunto, prueba.partes)
+    await q.consultar('UPDATE bloques SET resultado = $3, prueba = $4 WHERE consulta_id = $1 AND numero = $2',
+      [id, numero, JSON.stringify(resultado), JSON.stringify(prueba)])
+    await publicarTanda(q, consulta)
     return true
   })
 }
@@ -92,7 +120,7 @@ export type Resultados = {
   umbral: number
   /** Votos incluidos en los totales publicados. */
   contados: number
-  /** Votos en bloques armados que esperan a los custodios. */
+  /** Votos en bloques armados que todavía no se publicaron. */
   enEspera: number
   preguntas: { id: string; texto: string; opciones: { nombre: string; votos: number }[] }[]
 }
@@ -100,9 +128,10 @@ export type Resultados = {
 /** Solo acumulados. Mientras está abierta no se informa cuántos votos esperan su bloque. */
 export async function leerResultados(bd: Bd, consulta: Consulta): Promise<Resultados> {
   const { id, titulo, tamanioBloque, umbral, preguntas, nombresCustodios } = consulta.config
-  const bloques = await bd.consultar('SELECT cantidad, resultado FROM bloques WHERE consulta_id = $1', [id])
-  const abiertos = bloques.filter((b) => b.resultado)
+  const bloques = await bd.consultar('SELECT cantidad, resultado, tanda FROM bloques WHERE consulta_id = $1', [id])
+  const abiertos = bloques.filter((b) => b.tanda !== null)
   const sumar = (lista: typeof bloques) => lista.reduce((s, b) => s + b.cantidad, 0)
+  const total = acumular(consulta, abiertos.map((b) => b.resultado))
   return {
     titulo, huella: consulta.huella, custodios: nombresCustodios, tamanioBloque, umbral,
     contados: sumar(abiertos),
@@ -110,10 +139,33 @@ export async function leerResultados(bd: Bd, consulta: Consulta): Promise<Result
     preguntas: preguntas.map((p) => ({
       id: p.id,
       texto: p.texto,
-      opciones: p.opciones.map((nombre) => ({
-        nombre,
-        votos: abiertos.reduce((s, b) => s + (b.resultado as Resultado)[p.id]![nombre]!, 0),
-      })),
+      opciones: Object.entries(total[p.id]!).map(([nombre, votos]) => ({ nombre, votos })),
     })),
   }
+}
+
+export type Comprobantes = {
+  /** Una por cada bloque publicado. */
+  pruebas: PruebaDeBloque[]
+  /** Contados en una tanda de varios bloques con alguno unánime: mostrar la prueba de cada bloque lo delataría. */
+  contados: string[]
+  pendientes: string[]
+}
+
+/** Ordenados y de a bloques: la lista no revela cuándo entró cada voto. */
+export async function leerComprobantes(bd: Bd, consulta: Consulta): Promise<Comprobantes> {
+  const { id } = consulta.config
+  const bloques = await bd.consultar(
+    'SELECT numero, cantidad, resultado, prueba, tanda FROM bloques WHERE consulta_id = $1 AND tanda IS NOT NULL ORDER BY numero', [id])
+  const conPrueba = bloques.filter((b) => {
+    const tanda = bloques.filter((x) => x.tanda === b.tanda)
+    return b.prueba && (tanda.length === 1 || !tanda.some((x) => unanime(x.resultado, x.cantidad)))
+  })
+  const resto = await bd.consultar(
+    `SELECT v.comprobante, b.tanda IS NOT NULL AS contado FROM votos v JOIN consultas c ON c.id = v.consulta_id
+     LEFT JOIN bloques b ON b.consulta_id = v.consulta_id AND b.numero = v.bloque
+     WHERE v.consulta_id = $1 AND (v.bloque IS NOT NULL OR c.estado IN ('cerrada', 'cancelada')) AND NOT coalesce(v.bloque = ANY($2::int[]), false)
+     ORDER BY v.comprobante`, [id, conPrueba.map((b) => b.numero)])
+  const lista = (contado: boolean) => resto.filter((f) => f.contado === contado).map((f) => f.comprobante as string)
+  return { pruebas: conPrueba.map((b) => b.prueba), contados: lista(true), pendientes: lista(false) }
 }

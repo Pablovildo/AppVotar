@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, ENSAYO, ErrorApi, invitacion, type EmailSimulado } from './api.ts'
 import { alEnviar, Boton, Campo, Error_, Pantalla, useAccion } from './ui.tsx'
 
@@ -30,6 +30,11 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
   const [caso, setCaso] = useState(0)
   const [prueba, setPrueba] = useState<{ dni: string; email: string }>()
   const { ocupado, error, ejecutar } = useAccion()
+  // En el ensayo el email es inventado: hay que mostrarlo también a quien vuelve.
+  useEffect(() => {
+    const ficha = ENSAYO && invitacion.leer()
+    if (ficha) void ejecutar(async () => setPrueba(await api.invitacion(ficha)))
+  }, [])
   // Un trámite vencido no se puede seguir: se vuelve al comienzo y queda el mensaje.
   const reiniciarSiVencio = (alComienzo: Etapa) => (err: unknown): never => {
     if (err instanceof ErrorApi && err.codigo === 'tramite-vencido') ir(alComienzo)
@@ -42,11 +47,9 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
         <Pantalla titulo="¿Ya tenés cuenta?" volver={salir}>
           <Error_>{error}</Error_>
           <button type="button" className="opcion-grande" onClick={() => ejecutar(async () => {
-            if (ENSAYO) {
-              const ficha = invitacion.leer()
-              if (!ficha) throw new Error('Para participar del ensayo, abrí el enlace que te enviaron.')
-              setPrueba(await api.invitacion(ficha))
-            }
+            const ficha = invitacion.leer()
+            if (ENSAYO && !ficha) throw new Error('Para participar del ensayo, abrí el enlace que te enviaron.')
+            if (ficha && !prueba) setPrueba(await api.invitacion(ficha))
             ir({ t: 'aviso' })
           })}>
             <strong>Es mi primera vez</strong>
@@ -66,7 +69,7 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
             const r = await api.ingreso({ email: email!, clave: clave! })
             ir({ t: 'codigo', ficha: r.ficha, email: email!, simulado: r.emailSimulado, antes: { t: 'entrar' } })
           }))}>
-            <Campo nombre="email" etiqueta="Email" type="email" autoComplete="username" defaultValue={prueba?.email} />
+            <Campo nombre="email" etiqueta="Email" type="email" autoComplete="username" key={prueba?.email} defaultValue={prueba?.email} />
             <Campo nombre="clave" etiqueta="Contraseña" type="password" autoComplete="current-password" />
             <Error_>{error}</Error_>
             <Boton ocupado={ocupado}>Continuar</Boton>
@@ -87,7 +90,7 @@ export function Ingreso({ listo, salir }: { listo: () => Promise<void>; salir: (
             <li><strong>Las fotos se borran</strong> apenas termina la validación.</li>
             <li>Guardamos tu email, sexo, fecha de nacimiento, ciudad y provincia.</li>
             <li>Tu número de DNI queda protegido y no se puede leer en la base.</li>
-            <li><strong>Tu voto es secreto.</strong> Quien administra la aplicación no puede leerlo. Varios custodios independientes abren juntos solo los totales.</li>
+            <li><strong>Tu voto se guarda cifrado.</strong> Quien administra las consultas no puede leerlo. Varios custodios independientes abren juntos solo los totales.</li>
             <li>Sí queda registrado que participaste.</li>
           </ul>
           <Boton onClick={() => ir({ t: 'dni' })}>Aceptar y continuar</Boton>

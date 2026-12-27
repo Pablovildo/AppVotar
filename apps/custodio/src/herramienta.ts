@@ -24,7 +24,10 @@ type Datos = {
   comparado?: string
   /** Solo cuando la ceremonia terminó. */
   consulta?: Consulta
+  /** Cuántas aperturas hay anotadas al lado, y su huella. Delata si ese archivo falta o es viejo. */
+  anotadas?: Sello
 }
+type Sello = { lineas: number; huella: string }
 type EstadoCeremonia = {
   participantes: { numero: number; nombre: string; aporte: AporteClave | null; transporte: string | null; envio: boolean; confirmo: boolean }[]
   sobres: { de: number; sobre: Sobre }[]
@@ -40,12 +43,17 @@ export type PasoCeremonia =
   | { paso: 'lista'; huella: string }
 
 /** Cada línea es una apertura: ["id de apertura", ["voto", …]]. Solo se agrega, nunca se reescribe. */
-export function memoriaEnArchivo(ruta: string): Memoria {
+function memoriaEnArchivo(ruta: string, sello: { leer(): Sello | undefined; guardar(s: Sello): void }): Memoria {
+  const lineas = () => (existsSync(ruta) ? readFileSync(ruta, 'utf8').split('\n').filter(Boolean) : [])
   return {
     async leer() {
-      if (!existsSync(ruta)) return []
+      const todas = lineas()
+      const s = sello.leer()
+      // Puede haber una de más, si el equipo se apagó antes de sellarla. Nunca de menos.
+      if (s && (todas.length < s.lineas || huella(todas.slice(0, s.lineas)) !== s.huella))
+        throw new Error(`Falta el archivo ${ruta} o no es el último. Sin él no se puede saber qué votos ya abriste. Buscá la copia más reciente de los dos archivos y no sigas sin ella`)
       // Un archivo dañado detiene todo a propósito: seguir sin memoria sería inseguro.
-      return readFileSync(ruta, 'utf8').split('\n').filter(Boolean).flatMap((linea) => {
+      return todas.flatMap((linea) => {
         const [apertura, votos] = JSON.parse(linea) as [string, string[]]
         return votos.map((v) => [v, apertura] as const)
       })
@@ -58,6 +66,8 @@ export function memoriaEnArchivo(ruta: string): Memoria {
       } finally {
         await archivo.close()
       }
+      const todas = lineas()
+      sello.guardar({ lineas: todas.length, huella: huella(todas) })
     },
   }
 }
@@ -151,7 +161,13 @@ export async function abrirHerramienta(archivo: string, pedirPropio?: Pedir) {
     const conClave = () => {
       if (!d.consulta) throw new Error('La clave todavía no está lista')
       return (custodio ??= Custodio.crear(
-        d.numero, d.consulta, d.partes.map((p) => ({ ...p, valor: BigInt(p.valor) })), memoriaEnArchivo(`${archivo}.abiertos`)))
+        d.numero, d.consulta, d.partes.map((p) => ({ ...p, valor: BigInt(p.valor) })), memoriaEnArchivo(`${archivo}.abiertos`, {
+          leer: () => d.anotadas,
+          guardar: (s) => {
+            d.anotadas = s
+            guardar(archivo, d)
+          },
+        })))
     }
 
     return {
@@ -243,10 +259,13 @@ export const porHttp = (servidor: string): Pedir => async (ruta, ficha, cuerpo) 
   const r = await fetch(new URL(`/api/votacion/${ruta}`, servidor), {
     headers: { ...(ficha && { authorization: `Bearer ${ficha}` }), ...(cuerpo && { 'content-type': 'application/json' }) },
     ...(cuerpo && { method: 'POST', body: JSON.stringify(cuerpo) }),
+    signal: AbortSignal.timeout(120_000),
   }).catch(() => {
     throw new Error(`No se pudo conectar con ${servidor}`)
   })
-  const datos = await r.json()
+  const datos = await r.json().catch(() => {
+    throw new Error(`${servidor} no está funcionando bien en este momento. Probá de nuevo en unos minutos: no se pierde nada`)
+  })
   if (!r.ok) throw new Error(datos.mensaje ?? `Error ${r.status}`)
   return datos
 }

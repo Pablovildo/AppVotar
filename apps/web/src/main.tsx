@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
 import { Custodio } from './Custodio.tsx'
 import { ENSAYO, invitacion } from './api.ts'
+import '@fontsource-variable/inter'
 import './estilos.css'
 
 // Quien vota no descarga el código de administración.
@@ -35,6 +36,7 @@ function Raiz() {
   }, [])
   if (v.t === 'custodio') return <Custodio enlace={v.enlace} />
   if (v.t === 'admin') return <Suspense fallback={<main><p>Cargando…</p></main>}><Admin alta={v.alta} /></Suspense>
-  return <App />
+  // Otra invitación es otra persona: la aplicación empieza de cero.
+  return <App key={invitacion.leer()} />
 }
 createRoot(document.getElementById('app')!).render(<StrictMode><Raiz /></StrictMode>)

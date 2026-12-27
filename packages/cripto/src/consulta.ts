@@ -52,6 +52,9 @@ export function validarUmbral(custodios: number, umbral: number): void {
   if (umbral * 2 <= custodios) throw new Error('El umbral debe ser más de la mitad de los custodios')
 }
 
+/** Cuántos custodios deshonestos resiste el secreto si además se alían con quien maneja el servidor. */
+export const toleranciaDeCustodios = (custodios: number, umbral: number): number => Math.max(0, 2 * umbral - custodios - 1)
+
 export const PISO_VOTOS = 50
 export const PISO_EDAD = 16
 const esFecha = (s: string) => !Number.isNaN(Date.parse(s)) && new Date(s).toISOString() === s

@@ -1,3 +1,4 @@
+import { Marca } from '../Icono.tsx'
 import { useEffect, useState } from 'react'
 import { ErrorApi } from '../api.ts'
 import { fecha } from '../textos.ts'
@@ -58,7 +59,7 @@ export default function Admin(p: { alta?: string | undefined }) {
     <>
       <Simulacion />
       <header>
-        <span className="marca">AppVotar · Administración</span>
+        <Marca>Administración</Marca>
         {nombre && <button type="button" onClick={salir}>Salir</button>}
       </header>
       {contenido()}
@@ -84,7 +85,7 @@ function Lista({ ir, sinSesion }: { ir: (v: Vista) => void; sinSesion: () => voi
         {consultas?.map((c) => (
           <li key={c.id}>
             <button type="button" className="enlace" onClick={() => ir({ t: 'detalle', id: c.id })}>{c.titulo}</button>
-            <span className="etiqueta">{FASES[c.fase]}</span>
+            <span className={`etiqueta ${c.fase}`}>{FASES[c.fase]}</span>
           </li>
         ))}
       </ul>
