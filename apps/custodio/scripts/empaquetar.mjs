@@ -6,5 +6,6 @@ import { fileURLToPath } from 'node:url'
 
 const ruta = (r) => fileURLToPath(new URL(r, import.meta.url))
 const salida = ruta('../dist/custodio.mjs')
-await build({ entryPoints: [ruta('../src/cli.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: salida })
+const verificador = readFileSync(ruta('../../../packages/cripto/nativo/verificador.wasm')).toString('base64')
+await build({ entryPoints: [ruta('../src/cli.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: salida, define: { VERIFICADOR_BASE64: JSON.stringify(verificador) } })
 console.log(`${salida}\nHuella SHA-256: ${createHash('sha256').update(readFileSync(salida)).digest('hex')}`)

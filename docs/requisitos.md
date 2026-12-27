@@ -157,7 +157,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 - **Aplicación:** TypeScript, React como web instalable y API en Node.js.
 - **Datos:** PostgreSQL, con bases separadas para identidad y votación.
 - **Despliegue:** contenedores, para poder elegir nube o centro de datos local.
-- **Criptografía:** `threshold-elgamal` sobre `@noble/curves` para la demo, encapsulada en `packages/cripto`. No está auditada. No encontramos en npm un ElectionGuard vigente ni un Belenios utilizable. Antes del piloto hay que auditar esta solución o reemplazarla por una de esas dos.
+- **Criptografía:** `threshold-elgamal` sobre `@noble/curves` para la demo, encapsulada en `packages/cripto`, con un verificador rápido en Rust sobre `curve25519-dalek`. No está auditada. No encontramos en npm un ElectionGuard vigente ni un Belenios utilizable. Antes del piloto hay que auditar esta solución o reemplazarla por una de esas dos.
 
 ## 10. Legal, antes de usar datos reales
 

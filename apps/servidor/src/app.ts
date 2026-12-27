@@ -46,6 +46,13 @@ export async function crearApp(o: {
   await app.register(async (s) => servicioVotacion(s, { ...o.votacion, pedirGrupos }), { prefix: '/api/votacion' })
   await app.register(async (s) => servicioAdmin(s, o.admin), { prefix: '/api/admin' })
   if (o.panel) await app.register(async (s) => panelDemo(s, { ...o.panel!, pedirGrupos }), { prefix: '/api/demo' })
-  if (o.web) await app.register(estaticos, { root: o.web })
+  if (o.web) await app.register(estaticos, {
+    root: o.web,
+    preCompressed: true,
+    // Los nombres de assets/ incluyen su contenido: nunca cambian. La página siempre se consulta, para recibir las versiones nuevas.
+    setHeaders: (respuesta, ruta) =>
+      void respuesta.header('cache-control', /[\\/]assets[\\/]/.test(ruta) ? 'public, max-age=31536000, immutable' : 'no-cache'),
+    cacheControl: false,
+  })
   return app
 }

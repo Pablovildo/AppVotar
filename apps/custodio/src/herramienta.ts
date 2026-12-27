@@ -1,4 +1,5 @@
 // Corre en el equipo del custodio. Desconfía del servidor: usa su propia copia de la consulta.
+import '@appvotar/cripto/rapido'
 import {
   combinarPartes, congelarConsulta, Custodio, generarAporte, huella, validarConfig,
   type AporteClave, type ConfigConsulta, type Consulta, type Memoria, type Tabla, type Voto,

@@ -39,4 +39,6 @@ function Raiz() {
   // Otra invitación es otra persona: la aplicación empieza de cero.
   return <App key={invitacion.leer()} />
 }
+// Mientras la persona lee, se adelanta la descarga de lo que va a necesitar para votar.
+addEventListener('load', () => setTimeout(() => void import('./cifrado.ts').catch(() => {}), 500))
 createRoot(document.getElementById('app')!).render(<StrictMode><Raiz /></StrictMode>)

@@ -1,3 +1,4 @@
+import '../src/rapido.ts' // Las demás pruebas usan el verificador rápido, como en el servidor. Ver rapido.test.ts.
 import { cifrarVoto, congelarConsulta, Custodio, EN_BLANCO, generarAporte, type ConfigConsulta, type Memoria } from '../src/index.ts'
 
 export const config: ConfigConsulta = {

@@ -89,7 +89,19 @@ export function combinarPartes(
 
 /** Clave con la que cualquiera comprueba el trabajo de un custodio. */
 export const claveDeVerificacion = (aportes: readonly AporteClave[], custodio: number): string =>
-  deriveTranscriptVerificationKey(paraBiblioteca(aportes), custodio, GRUPO)
+  recordar(`${custodio} ${aportes.map((a) => `${a.custodio}:${a.compromisos.join()}`).join(' ')}`, () =>
+    deriveTranscriptVerificationKey(paraBiblioteca(aportes), custodio, GRUPO))
+
+/** Se piden una y otra vez las mismas. La llave es el contenido completo: si algo cambia, se calcula de nuevo. */
+const recordadas = new Map<string, string>()
+function recordar(llave: string, calcular: () => string): string {
+  let r = recordadas.get(llave)
+  if (r === undefined) {
+    if (recordadas.size >= 100) recordadas.clear()
+    recordadas.set(llave, (r = calcular()))
+  }
+  return r
+}
 
 const paraBiblioteca = (aportes: readonly AporteClave[]) =>
   aportes.map((a) => ({ dealerIndex: a.custodio, commitments: a.compromisos }))

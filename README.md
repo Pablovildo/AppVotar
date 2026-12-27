@@ -79,6 +79,7 @@ Cada servicio tiene su propia base. Lo único que pasa de uno a otro es un permi
 | `DATOS` | Carpeta de bases embebidas y claves de la demo |
 | `PROXIES` | Ensayo: cuántos proxies hay delante. Sin este dato, todas las personas comparten el límite de intentos |
 | `BD_PRUEBAS` | URL de PostgreSQL para correr las pruebas contra una base real |
+| `VERIFICADOR` | Con `referencia`, verifica con el programa más lento. Ver [los dos verificadores](packages/cripto/README.md#dos-verificadores) |
 
 ## Pruebas
 

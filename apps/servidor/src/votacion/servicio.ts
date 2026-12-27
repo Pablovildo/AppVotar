@@ -1,4 +1,5 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import '@appvotar/cripto/rapido' // Verifica los votos en otros hilos: el servidor sigue respondiendo mientras tanto.
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { KeyObject } from 'node:crypto'
 import {
   comprobante, verificarVoto, type AporteClave, type ConfigConsulta, type Consulta, type ParteApertura, type Voto,
@@ -98,15 +99,32 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
 
   app.get<{ Params: { id: string } }>('/consultas/:id', async ({ params }) => buscar(params.id))
 
-  app.get<{ Params: { id: string } }>('/consultas/:id/resultados', async ({ params }) => {
-    const { consulta, fase, motivo } = await buscar(params.id)
-    return { ...(await leerResultados(bd, consulta)), grupos: await leerGrupos(bd, consulta), fase, motivo }
-  })
+  // Lo que miran todos a la vez se calcula una sola vez por cada cambio, aunque lo pidan miles.
+  const compartidas = new Map<string, { version: string; texto: Promise<string> }>()
+  const compartir = async (respuesta: FastifyReply, id: string, que: string, armar: (c: Awaited<ReturnType<typeof buscar>>) => Promise<object>) => {
+    const c = await buscar(id)
+    const [v] = await bd.consultar(
+      `SELECT count(*) AS bloques, count(tanda) AS publicados, (SELECT count(*) FROM planes WHERE consulta_id = $1) AS planes,
+         (SELECT count(resultado) FROM planes WHERE consulta_id = $1) AS tablas FROM bloques WHERE consulta_id = $1`, [id])
+    // La versión se lee antes que los datos: lo guardado puede ser más nuevo que su versión, nunca más viejo.
+    const version = JSON.stringify([c.fase, c.motivo, v])
+    const llave = `${que} ${id}`
+    let r = compartidas.get(llave)
+    if (r?.version !== version) {
+      if (compartidas.size >= 50) compartidas.clear()
+      const nueva = { version, texto: armar(c).then((datos) => JSON.stringify(datos)) }
+      compartidas.set(llave, (r = nueva))
+      nueva.texto.catch(() => compartidas.get(llave) === nueva && compartidas.delete(llave))
+    }
+    return respuesta.type('application/json; charset=utf-8').send(await r!.texto)
+  }
 
-  app.get<{ Params: { id: string } }>('/consultas/:id/comprobantes', async ({ params }) => {
-    const { consulta, fase } = await buscar(params.id)
-    return { consulta, fase, ...(await leerComprobantes(bd, consulta)) }
-  })
+  app.get<{ Params: { id: string } }>('/consultas/:id/resultados', ({ params }, respuesta) =>
+    compartir(respuesta, params.id, 'resultados', async ({ consulta, fase, motivo }) =>
+      ({ ...(await leerResultados(bd, consulta)), grupos: await leerGrupos(bd, consulta), fase, motivo })))
+
+  app.get<{ Params: { id: string } }>('/consultas/:id/comprobantes', ({ params }, respuesta) =>
+    compartir(respuesta, params.id, 'comprobantes', async ({ consulta, fase }) => ({ consulta, fase, ...(await leerComprobantes(bd, consulta)) })))
 
   // Permite saber si el voto quedó registrado después de un corte de conexión.
   app.post<{ Body: { permiso: string } }>(

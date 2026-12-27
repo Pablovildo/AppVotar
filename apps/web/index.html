@@ -7,6 +7,9 @@
     <title>AppVotar</title>
     <link rel="icon" href="/icono.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icono-180.png" />
+    <!-- Los datos del inicio se piden junto con el código, no después. -->
+    <link rel="preload" as="fetch" href="/api/votacion/consultas" crossorigin />
+    <link rel="preload" as="fetch" href="/api/identidad/sesion" crossorigin />
     <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { api, type Resultados as Datos } from './api.ts'
-import { comprobarTotales } from './comprobar.ts'
 import { PorGrupo } from './PorGrupo.tsx'
 import { Error_, Pantalla, useAccion } from './ui.tsx'
 
@@ -55,7 +54,7 @@ function Comprobacion({ id, r }: { id: string; r: Datos }) {
   useEffect(() => setOk(undefined), [r])
   return (
     <div role="status">
-      {ok === undefined && <button type="button" className="secundario" aria-disabled={ocupado} onClick={() => ejecutar(async () => setOk(await comprobarTotales(await api.comprobantes(id), r)))}>
+      {ok === undefined && <button type="button" className="secundario" aria-disabled={ocupado} onClick={() => ejecutar(async () => setOk(await (await import('./comprobar.ts')).comprobarTotales(await api.comprobantes(id), r)))}>
         {ocupado ? 'Comprobando…' : 'Comprobar los totales'}
       </button>}
       {ok === true && <p className="bien"><strong>Los totales son correctos.</strong> Este dispositivo los recalculó con las pruebas de los custodios.</p>}

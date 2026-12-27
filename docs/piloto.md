@@ -100,8 +100,9 @@ Antes del ensayo, una revisión hecha desde cero encontró 21 puntos. Los que se
 3. ¿Hay fugas por tiempo de cómputo que se puedan aprovechar?
 4. ¿La revisión de las tablas por grupo deja pasar combinaciones que aíslen a alguien?
 5. ¿Quien controla el servidor puede agregar votos falsos sin que se note?
+6. ¿El verificador rápido acepta exactamente lo mismo que el de referencia? ¿Es seguro el armado propio de las pruebas al cifrar?
 
-Hoy la respuesta a la última es **sí**: el comprobante permite comprobar que tu voto se contó, pero no que todos los demás sean de personas reales. Es la debilidad más importante que conocemos, y también afecta el secreto: quien fabrica 49 votos de un bloque deduce el que falta. Se reduce separando los servicios en manos distintas y publicando un registro de votos que se pueda revisar.
+Hoy la respuesta a la quinta es **sí**: el comprobante permite comprobar que tu voto se contó, pero no que todos los demás sean de personas reales. Es la debilidad más importante que conocemos, y también afecta el secreto: quien fabrica 49 votos de un bloque deduce el que falta. Se reduce separando los servicios en manos distintas y publicando un registro de votos que se pueda revisar.
 
 ### Operación
 

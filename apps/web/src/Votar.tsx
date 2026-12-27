@@ -1,5 +1,5 @@
-import { cifrarVoto, comprobante, EN_BLANCO, verificarConsulta, type Consulta, type Voto } from '@appvotar/cripto'
-import { useRef, useState } from 'react'
+import { EN_BLANCO, type Consulta, type Voto } from '@appvotar/cripto'
+import { useEffect, useRef, useState } from 'react'
 import { api, ErrorApi, SinConexion } from './api.ts'
 import { usoDeDatos } from './textos.ts'
 import { alEnviar, Boton, Error_, Pantalla, useAccion } from './ui.tsx'
@@ -16,6 +16,20 @@ function mezclar(opciones: readonly string[]): string[] {
   return [...r, EN_BLANCO]
 }
 
+type Cifrado = { voto: Voto; codigo: string }
+
+async function armar(consulta: Consulta, elecciones: Record<string, string>, previo: Cifrado | null) {
+  const { seudonimo, permiso } = await api.permiso(consulta.config.id)
+  if (previo?.voto.id === seudonimo) return { permiso, cifrado: previo }
+  const { cifrar } = await import('./cifrado.ts').catch(() => {
+    throw new Error('Se cortó la conexión antes de enviar tu voto. Probá de nuevo.')
+  })
+  return { permiso, cifrado: await cifrar(consulta, seudonimo, elecciones) }
+}
+
+/** Un permiso dura 10 minutos. Pasados 5 se pide otro. */
+const VIGENCIA_ADELANTO = 5 * 60_000
+
 export function Votar({ consulta, listo, salir, sinSesion }: Props) {
   const { preguntas } = consulta.config
   const [n, setN] = useState(0)
@@ -23,20 +37,35 @@ export function Votar({ consulta, listo, salir, sinSesion }: Props) {
   const [duda, setDuda] = useState(false)
   const { ocupado, error, ejecutar } = useAccion()
   // Una vez enviado, el voto cifrado se conserva: reintentar manda exactamente el mismo.
-  const cifrado = useRef<Voto>(null)
+  const cifrado = useRef<Cifrado>(null)
+  const adelanto = useRef<{ desde: number; armado: ReturnType<typeof armar> }>(null)
+  useEffect(() => {
+    // Si falla, se intenta otra vez al votar y ahí se avisa.
+    void import('./cifrado.ts').then((m) => m.preparar(consulta)).catch(() => {})
+  }, [consulta])
   const pregunta = preguntas[n]
+  const revisando = !pregunta
+  // Se cifra mientras la persona revisa. No sale de este dispositivo hasta que toca "Votar", y si vuelve atrás se descarta.
+  useEffect(() => {
+    if (!revisando) return
+    const armado = armar(consulta, elecciones, null)
+    armado.catch(() => {}) // Si falla, se hace al votar y ahí se avisa.
+    adelanto.current = { desde: Date.now(), armado }
+    return () => void (adelanto.current = null)
+  }, [revisando])
   const [orden] = useState(() => Object.fromEntries(preguntas.map((p) => [p.id, consulta.config.ordenAleatorio ? mezclar(p.opciones) : p.opciones])))
 
   const enviar = () => ejecutar(async () => {
     try {
-      const { seudonimo, permiso } = await api.permiso(consulta.config.id)
-      if (cifrado.current?.id !== seudonimo) {
-        await verificarConsulta(consulta)
-        cifrado.current = await cifrarVoto(consulta, seudonimo, elecciones)
-      }
-      const r = await api.votar(permiso, cifrado.current)
+      // Lo adelantado sirve para un solo intento. Los reintentos piden un permiso nuevo y mandan el mismo voto.
+      const previo = adelanto.current
+      adelanto.current = null
+      const listoYa = previo && Date.now() - previo.desde < VIGENCIA_ADELANTO ? await previo.armado.catch(() => null) : null
+      const { permiso, cifrado: propioVoto } = listoYa ?? await armar(consulta, elecciones, cifrado.current)
+      cifrado.current = propioVoto
+      const r = await api.votar(permiso, propioVoto.voto)
       // El código se calcula acá. Si el servidor respondiera otro, no guardó este voto.
-      const propio = comprobante(cifrado.current)
+      const propio = propioVoto.codigo
       if (r.comprobante !== propio) throw new Error(`El servidor no confirmó tu voto. Anotá este código y avisá a quien organiza: ${propio}`)
       listo(propio, false)
     } catch (e) {

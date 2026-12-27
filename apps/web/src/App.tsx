@@ -1,7 +1,7 @@
 import type { Consulta } from '@appvotar/cripto'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, ENSAYO, ErrorApi, invitacion, type Comprobantes, type Resumen } from './api.ts'
-import { buscarComprobante, type Situacion } from './comprobar.ts'
+import type { Situacion } from './comprobar.ts'
 import { Icono, Marca } from './Icono.tsx'
 import { Ingreso } from './Ingreso.tsx'
 import { Resultados } from './Resultados.tsx'
@@ -68,10 +68,9 @@ export function App() {
   /** Con sesión: muestra el comprobante si ya votó, o la boleta si todavía no. */
   const participar = async (id: string) => {
     try {
-      const { permiso } = await api.permiso(id)
-      const { comprobante } = await api.estado(permiso)
+      const [{ comprobante }, { consulta }] = await Promise.all([api.permiso(id).then(({ permiso }) => api.estado(permiso)), api.consulta(id)])
       if (comprobante) return ir({ t: 'comprobante', id, codigo: comprobante, yaHabiaVotado: true })
-      ir({ t: 'votar', consulta: (await api.consulta(id)).consulta })
+      ir({ t: 'votar', consulta })
     } catch (e) {
       if (!(e instanceof ErrorApi) || e.codigo !== 'sin-sesion') throw e
       setEmail(undefined)
@@ -203,7 +202,7 @@ function Buscar({ id, volver }: { id: string; volver: () => void }) {
       <form onSubmit={alEnviar(({ codigo }) => ejecutar(async () => {
         setResultado(undefined)
         const c = await api.comprobantes(id)
-        setResultado({ s: await buscarComprobante(c, codigo!), c })
+        setResultado({ s: await (await import('./comprobar.ts')).buscarComprobante(c, codigo!), c })
       }))}>
         <Campo nombre="codigo" etiqueta="Código del comprobante" autoComplete="off" autoCapitalize="characters" spellCheck={false} />
         <Error_>{error}</Error_>

@@ -6,7 +6,8 @@ import {
 import { claveDeVerificacion, combinarPartes, type ParteSecreta } from './claves.ts'
 import { verificarConsulta, type Consulta } from './consulta.ts'
 import { revisarPlan, type Tabla } from './plan.ts'
-import { verificarVoto, type Voto } from './voto.ts'
+import { conMotor } from './motor.ts'
+import { verificarVotoLento, type Voto } from './voto.ts'
 
 export type ParteApertura = {
   readonly custodio: number
@@ -29,43 +30,59 @@ export interface Memoria {
 
 /** Verifica cada voto y los suma. Un solo voto inválido o repetido invalida el pedido. */
 async function verificarYSumar(consulta: Consulta, votos: readonly Voto[]): Promise<Conjunto> {
-  const conjunto = sumarVotos(consulta, votos)
-  for (const v of votos) {
-    if (!(await verificarVoto(consulta, v))) throw new Error('Hay un voto inválido')
-    await new Promise((sigue) => setTimeout(sigue)) // Deja respirar a la pantalla o al servidor.
-  }
-  return conjunto
+  revisarCantidad(consulta, votos)
+  const sumas = await conMotor((m) => m.verificar(consulta, votos), async () => {
+    for (const v of votos) {
+      if (!(await verificarVotoLento(consulta, v))) return null
+      await new Promise((sigue) => setTimeout(sigue)) // Deja respirar a la pantalla o al servidor.
+    }
+    return sumarLento(votos.map(cifradosDe))
+  })
+  if (!sumas) throw new Error('Hay un voto inválido')
+  return { id: idApertura(votos), cantidad: votos.length, sumas }
 }
+
+function revisarCantidad(consulta: Consulta, votos: readonly Voto[]): void {
+  if (votos.length < consulta.config.tamanioBloque) throw new Error('No se alcanza el mínimo de votos')
+  if (new Set(votos.map((v) => v.id)).size !== votos.length) throw new Error('Hay votos repetidos')
+}
+
+const cifradosDe = (v: Voto): Cifrado[] => v.respuestas.flatMap((r) => r.opciones.map((o) => o.cifrado))
+const sumarLento = (filas: readonly (readonly Cifrado[])[], lecturas?: Lecturas): Cifrado[] =>
+  filas[0]!.map((_, i) => sumarCifrados(filas.map((f) => f[i]!), lecturas))
 
 /** Suma votos que ya fueron verificados. Quien no los verificó debe usar `combinarApertura`. */
-export function sumarVotos(consulta: Consulta, votos: readonly Voto[]): Conjunto {
-  if (votos.length < consulta.config.tamanioBloque) throw new Error('No se alcanza el mínimo de votos')
-  return sumar(consulta, votos)
-}
-
-function sumar(consulta: Consulta, votos: readonly Voto[], lecturas?: Lecturas): Conjunto {
-  if (new Set(votos.map((v) => v.id)).size !== votos.length) throw new Error('Hay votos repetidos')
-  const sumas = consulta.config.preguntas.flatMap((p, n) =>
-    p.opciones.map((_, i) => sumarCifrados(votos.map((v) => v.respuestas[n]!.opciones[i]!.cifrado), lecturas)),
-  )
+export async function sumarVotos(consulta: Consulta, votos: readonly Voto[]): Promise<Conjunto> {
+  revisarCantidad(consulta, votos)
+  const filas = votos.map(cifradosDe)
+  const sumas = await conMotor(async (m) => (await m.sumar(filas, [filas.map((_, i) => i)]))[0]!, () => sumarLento(filas))
   return { id: idApertura(votos), cantidad: votos.length, sumas }
 }
 
 /** Una suma por cada grupo de cada tabla, en orden. No revisa si el plan es seguro. */
 export async function sumarTablas(consulta: Consulta, votos: readonly Voto[], tablas: readonly Tabla[]): Promise<Conjunto[]> {
-  const porId = new Map(votos.map((v) => [v.id, v]))
-  const lecturas: Lecturas = new Map()
-  const r: Conjunto[] = []
-  for (const g of tablas.flatMap((t) => t.grupos)) {
+  const lugar = new Map(votos.map((v, i) => [v.id, i]))
+  const grupos = tablas.flatMap((t) => t.grupos).map((g) => {
     if (g.votos.length < consulta.config.desagregacion.minimo) throw new Error('No se alcanza el mínimo de votos')
-    r.push(sumar(consulta, g.votos.map((id) => {
-      const v = porId.get(id)
-      if (!v) throw new Error('Una tabla menciona un voto que no existe')
-      return v
-    }), lecturas))
-    await new Promise((sigue) => setTimeout(sigue))
-  }
-  return r
+    if (new Set(g.votos).size !== g.votos.length) throw new Error('Hay votos repetidos')
+    return g.votos.map((id) => {
+      const i = lugar.get(id)
+      if (i === undefined) throw new Error('Una tabla menciona un voto que no existe')
+      return i
+    })
+  })
+  const filas = votos.map(cifradosDe)
+  const sumas = await conMotor((m) => m.sumar(filas, grupos), async () => {
+    const lecturas: Lecturas = new Map()
+    const r: Cifrado[][] = []
+    for (const g of grupos) {
+      r.push(sumarLento(g.map((i) => filas[i]!), lecturas))
+      await new Promise((sigue) => setTimeout(sigue))
+    }
+    return r
+  })
+  const huellas = votos.map(huella)
+  return grupos.map((g, n) => ({ id: huella(g.map((i) => huellas[i]!).sort()), cantidad: g.length, sumas: sumas[n]! }))
 }
 
 /** Clave con la que la memoria del custodio recuerda el único plan de tablas que aceptó. */
@@ -206,12 +223,14 @@ export async function verificarParte(consulta: Consulta, conjunto: Conjunto, p: 
   if (p.apertura !== conjunto.id || p.valores.length !== conjunto.sumas.length) return false
   try {
     const publicKey = claveDeVerificacion(consulta.aportes, p.custodio)
-    const correctas = await Promise.all(
-      p.valores.map(({ parte, prueba }, i) =>
-        parte.index === p.custodio && verifyDLEQProof(
-          dePrueba(prueba), { publicKey, ciphertext: conjunto.sumas[i]!, decryptionShare: parte.value }, GRUPO,
-          ctx(consulta, conjunto.id, p.custodio, i))))
-    return correctas.every(Boolean)
+    return await conMotor((m) => m.verificarParte(consulta, conjunto, p, publicKey), async () => {
+      const correctas = await Promise.all(
+        p.valores.map(({ parte, prueba }, i) =>
+          parte.index === p.custodio && verifyDLEQProof(
+            dePrueba(prueba), { publicKey, ciphertext: conjunto.sumas[i]!, decryptionShare: parte.value }, GRUPO,
+            ctx(consulta, conjunto.id, p.custodio, i))))
+      return correctas.every(Boolean)
+    })
   } catch {
     return false
   }
@@ -226,18 +245,16 @@ export async function combinarPartesDeApertura(
   const { cantidad, sumas } = conjunto
   if (new Set(partes.map((p) => p.custodio)).size !== partes.length) throw new Error('Hay un custodio repetido')
   if (partes.length < umbral) throw new Error('No hay suficientes custodios')
-  for (const p of partes)
-    if (!(await verificarParte(consulta, conjunto, p))) throw new Error(`El custodio ${p.custodio} entregó una parte inválida`)
+  const correctas = await Promise.all(partes.map((p) => verificarParte(consulta, conjunto, p)))
+  for (const [i, p] of partes.entries())
+    if (!correctas[i]) throw new Error(`El custodio ${p.custodio} entregó una parte inválida`)
 
+  const abiertos = await conMotor((m) => m.combinar(conjunto, partes), () =>
+    sumas.map((s, i) => Number(combineDecryptionShares(s, partes.map((x) => x.valores[i]!.parte), BigInt(cantidad)))))
   const resultado: Resultado = {}
   let i = 0
   for (const p of preguntas) {
-    const totales = p.opciones.map((opcion) => {
-      const parcial = partes.map((x) => x.valores[i]!.parte)
-      const total = combineDecryptionShares(sumas[i]!, parcial, BigInt(cantidad))
-      i++
-      return [opcion, Number(total)] as const
-    })
+    const totales = p.opciones.map((opcion) => [opcion, abiertos[i++]!] as const)
     if (totales.reduce((s, [, n]) => s + n, 0) !== cantidad) throw new Error('Los totales no cierran')
     resultado[p.id] = Object.fromEntries(totales)
   }

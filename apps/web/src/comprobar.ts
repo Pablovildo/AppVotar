@@ -29,7 +29,10 @@ export async function buscarComprobante(c: Comprobantes, codigo: string): Promis
 export async function comprobarTotales(c: Comprobantes, r: Resultados): Promise<boolean> {
   if (c.contados.length) return false
   const bloques: Resultado[] = []
-  for (const p of c.pruebas) bloques.push(await verificarBloque(c.consulta, p))
+  for (const p of c.pruebas) {
+    bloques.push(await verificarBloque(c.consulta, p))
+    await new Promise((sigue) => setTimeout(sigue)) // Con muchos bloques, la pantalla sigue respondiendo.
+  }
   const coincide = c.consulta.huella === r.huella && c.pruebas.reduce((s, p) => s + p.votos.length, 0) === r.contados &&
     r.preguntas.every((p) => p.opciones.every((o) => bloques.reduce((s, b) => s + b[p.id]![o.nombre]!, 0) === o.votos))
   if (!coincide) throw new Error('Los totales publicados no coinciden con lo que abrieron los custodios. Actualizá la página. Si se repite, avisá a los custodios.')

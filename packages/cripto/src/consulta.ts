@@ -1,9 +1,9 @@
+import { EN_BLANCO } from './blanco.ts'
 import { huella } from './base.ts'
 import type { AporteClave } from './claves.ts'
 import { claveConjunta } from './claves.ts'
 import { DIMENSIONES, type Dimension } from './plan.ts'
 
-export const EN_BLANCO = 'Voto en blanco'
 
 export type Pregunta = { readonly id: string; readonly texto: string; readonly opciones: readonly string[] }
 
@@ -95,7 +95,13 @@ export async function congelarConsulta(config: ConfigConsulta, aportes: readonly
 
 /** Recalcula todo. Nadie debe confiar en una consulta recibida sin pasar por acá. */
 export async function verificarConsulta(c: Consulta): Promise<void> {
+  // El contenido exacto ya se verificó antes. Cualquier cambio da otra huella y se verifica todo.
+  const contenido = huella(c)
+  if (verificadas.has(contenido)) return
   const propia = await congelarConsulta(c.config, c.aportes)
   if (propia.huella !== c.huella || propia.clavePublica !== c.clavePublica)
     throw new Error('La consulta fue alterada')
+  if (verificadas.size >= 100) verificadas.clear()
+  verificadas.add(contenido)
 }
+const verificadas = new Set<string>()

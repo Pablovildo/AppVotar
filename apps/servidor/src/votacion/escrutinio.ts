@@ -15,9 +15,9 @@ export async function armarBloques(bd: Bd, consulta: Consulta, cerrar = false): 
   const { id, tamanioBloque } = consulta.config
   if (!cerrar) {
     // Vistazo barato, sin bloquear a nadie: casi siempre todavía no hay nada que armar.
-    const sueltos = await bd.consultar(
-      'SELECT 1 FROM votos WHERE consulta_id = $1 AND bloque IS NULL LIMIT $2', [id, tamanioBloque * 2])
-    if (sueltos.length < tamanioBloque * 2) return
+    const [sueltos] = await bd.consultar(
+      'SELECT count(*)::int AS n FROM (SELECT 1 FROM votos WHERE consulta_id = $1 AND bloque IS NULL LIMIT $2) v', [id, tamanioBloque * 2])
+    if (sueltos!.n < tamanioBloque * 2) return
   }
   await bd.transaccion(async (q) => {
     // Espera a los votos en curso y frena a los nuevos hasta terminar.
@@ -90,7 +90,7 @@ export async function recibirParte(bd: Bd, consulta: Consulta, numero: number, p
   const { id, umbral } = consulta.config
   // Los votos se verificaron al recibirlos, y cada custodio los verifica otra vez por su cuenta.
   const votos = await votosDelBloque(bd, consulta, numero)
-  const conjunto = sumarVotos(consulta, votos)
+  const conjunto = await sumarVotos(consulta, votos)
   if (!(await verificarParte(consulta, conjunto, parte))) throw new Aviso(422, 'La parte del custodio no es válida.')
   return bd.transaccion(async (q) => {
     // De a uno por consulta: dos bloques que se abren a la vez tienen que verse para decidir la tanda.

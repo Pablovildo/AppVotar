@@ -52,6 +52,10 @@ CREATE TABLE IF NOT EXISTS tramites (
   intentos int NOT NULL DEFAULT 0,
   vence timestamptz NOT NULL
 );
+CREATE INDEX IF NOT EXISTS sesiones_de_cuenta ON sesiones (cuenta_id);
+CREATE INDEX IF NOT EXISTS sesiones_vencidas ON sesiones (vence);
+CREATE INDEX IF NOT EXISTS tramites_de_cuenta ON tramites (cuenta_id);
+CREATE INDEX IF NOT EXISTS tramites_vencidos ON tramites (vence);
 CREATE TABLE IF NOT EXISTS tablas_entregadas (consulta_id text PRIMARY KEY, lista text NOT NULL);`
 
 const COOKIE = 'sesion'

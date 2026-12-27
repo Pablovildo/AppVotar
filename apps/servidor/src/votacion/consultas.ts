@@ -148,10 +148,28 @@ export async function cancelar(q: Q, id: string, motivo: string): Promise<void> 
   await q.consultar(`UPDATE consultas SET estado = 'cancelada', motivo = $2 WHERE id = $1`, [id, motivo])
 }
 
+/** Una consulta publicada no cambia nunca más: alcanza con leerla una vez. El estado se lee siempre. */
+const publicadas = new WeakMap<Q, Map<string, Consulta>>()
+
 export async function buscarConsulta(bd: Q, id: string): Promise<{ consulta: Consulta; fase: Fase; motivo: string | null }> {
-  const [c] = await bd.consultar(`SELECT datos, motivo, ${FASE} AS fase FROM consultas WHERE id = $1 AND datos IS NOT NULL`, [id])
+  let conocidas = publicadas.get(bd)
+  if (!conocidas) publicadas.set(bd, (conocidas = new Map()))
+  const conocida = conocidas.get(id)
+  const [c] = await bd.consultar(
+    `SELECT ${conocida ? '' : 'datos, '}motivo, ${FASE} AS fase FROM consultas WHERE id = $1 AND datos IS NOT NULL`, [id])
   if (!c) throw new Aviso(404, 'No encontramos esa consulta.')
-  return { consulta: c.datos, fase: c.fase, motivo: c.motivo }
+  const consulta: Consulta = conocida ?? congelar(c.datos)
+  if (!conocida) {
+    if (conocidas.size >= 200) conocidas.clear()
+    conocidas.set(id, consulta)
+  }
+  return { consulta, fase: c.fase, motivo: c.motivo }
+}
+
+/** La comparten todos los pedidos: que nadie pueda modificarla. */
+const congelar = <T>(v: T): T => {
+  if (v && typeof v === 'object') Object.values(v).forEach(congelar)
+  return Object.freeze(v)
 }
 
 // --- Ceremonia de claves, desde el lado del servidor.

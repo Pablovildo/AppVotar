@@ -33,8 +33,11 @@ export type TablaPublicada = {
 
 const votosPorBloque = async (bd: Pick<Bd, 'consultar'>, id: string) => {
   const r = new Map<number, string[]>()
-  for (const f of await bd.consultar('SELECT bloque, seudonimo FROM votos WHERE consulta_id = $1 AND bloque IS NOT NULL ORDER BY bloque, seudonimo', [id]))
-    r.set(f.bloque, [...(r.get(f.bloque) ?? []), f.seudonimo])
+  for (const f of await bd.consultar('SELECT bloque, seudonimo FROM votos WHERE consulta_id = $1 AND bloque IS NOT NULL ORDER BY bloque, seudonimo', [id])) {
+    const lista = r.get(f.bloque)
+    if (lista) lista.push(f.seudonimo)
+    else r.set(f.bloque, [f.seudonimo])
+  }
   return r
 }
 
@@ -108,8 +111,8 @@ export async function recibirPartesDelPlan(bd: Bd, consulta: Consulta, custodio:
   const votos = (await bd.consultar('SELECT voto FROM votos WHERE consulta_id = $1 AND bloque IS NOT NULL', [id])).map((f) => f.voto as Voto)
   const conjuntos = await sumarTablas(consulta, votos, tablas)
   if (partes.length !== conjuntos.length) throw new Aviso(422, 'Faltan partes de algún grupo.')
-  for (const [i, c] of conjuntos.entries())
-    if (partes[i]!.custodio !== custodio || !(await verificarParte(consulta, c, partes[i]!))) throw new Aviso(422, 'La parte del custodio no es válida.')
+  const correctas = await Promise.all(conjuntos.map((c, i) => partes[i]!.custodio === custodio && verificarParte(consulta, c, partes[i]!)))
+  if (!correctas.every(Boolean)) throw new Aviso(422, 'La parte del custodio no es válida.')
 
   return bd.transaccion(async (q) => {
     const [p] = await q.consultar('SELECT resultado IS NOT NULL AS listo FROM planes WHERE consulta_id = $1 FOR UPDATE', [id])

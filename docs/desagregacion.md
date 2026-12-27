@@ -55,7 +55,7 @@ Se simularon 16 votaciones de 120, 300, 1.000 y 3.000 personas, con mínimo de 5
 | 1.000 | 4 | 5 o 6 | 7 a 9 |
 | 3.000 | 4 | 16 o 17 | 27 o 28 |
 
-La versión programada se midió aparte con 14 casos de 300 a 20.000 votos: todos pasaron la revisión, en menos de 6 segundos. Además hay que verificar cada voto que el custodio no haya abierto antes, a unos 45 milésimos de segundo por voto.
+La versión programada se midió aparte con 14 casos de 300 a 20.000 votos: todos pasaron la revisión, en menos de 6 segundos. Además hay que verificar cada voto que el custodio no haya abierto antes, a cerca de 1 milésimo de segundo por voto en un equipo de 4 núcleos.
 
 La distribución de personas es inventada: sirve para probar la regla, no para predecir una consulta real.
 
