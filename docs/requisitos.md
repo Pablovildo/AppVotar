@@ -138,6 +138,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 - **Votantes falsos:** un operador deshonesto podría inventar identidades. No solo cambia el total: **también debilita el secreto**. Si 49 votos de un bloque de 50 son suyos, por resta conoce el que falta. El mínimo de 50 protege frente al público, no frente a quien puede fabricar votantes. Quien opera solo la votación no puede: los custodios exigen la firma de identidad en cada voto. **Quien controla identidad, sí**, pero al cierre tiene que publicar a cuántas personas habilitó, y ese número se puede comparar con las validaciones reales. El registro permite detectarlo, no lo impide: alguien independiente tiene que hacer la comparación. Si identidad y votación están en las mismas manos, la protección desaparece.
 - **Resultado unánime:** si al cierre todos votaron igual, el total lo dice. No hay cifrado que lo evite.
 - **Tablas sin abrir:** si los custodios no abren las tablas en 30 días, se borran, para no conservar a qué grupo pertenece cada voto.
+- **Votos cifrados:** se borran 30 días después del cierre, junto con la lista de quiénes votaron. Si falta abrir un bloque, los votos esperan, porque ese resultado se perdería. Las copias de seguridad y las claves de los custodios se borran a mano.
 - **Grupos chicos:** con pocos votos, un resultado casi unánime dice mucho sobre cada persona, por más cifrado que haya.
 
 ## 7. Seguridad

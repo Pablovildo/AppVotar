@@ -96,6 +96,12 @@ npm test
 npm run tipos
 ```
 
+Solo las del anonimato, explicadas en [cómo se protege el secreto del voto](docs/anonimato.md):
+
+```bash
+npm run auditar-anonimato
+```
+
 ## Pendiente antes de usar datos reales
 
 Además de lo que indica el README de criptografía:

@@ -142,7 +142,7 @@ Hace votar a 60 personas inventadas por el recorrido real, copia **enteras** las
 | **S1** | La base de votación no tiene DNI, email ni datos de personas |
 | **S2** | La base de identidad no tiene votos, comprobantes ni las claves con que se firmaron |
 | **S3** | El DNI no se puede leer ni en la base de identidad |
-| **S4** | Ninguna columna dice cuándo votó alguien. En las tablas de votos, bloques, cuentas y habilitados, agregar una columna hace fallar la prueba. No cubre [L7](#límites-conocidos) |
+| **S4** | Ninguna columna dice cuándo votó alguien. En las tablas de votos, bloques, cuentas y habilitados, agregar una columna hace fallar la prueba. El orden interno de la base lo cubren O1 a O4, con el resto que explica [L7](#límites-conocidos) |
 | **V1** | El pedido de voto no lleva la opción, el DNI, el email ni la sesión |
 | **V2** | El seudónimo no se calcula sin la clave de identidad, y cambia en cada consulta |
 | **P1** | Nada de lo público muestra seudónimos ni votos cifrados. El registro de habilitados y la lista de votos no se pueden emparejar |
@@ -214,6 +214,7 @@ npm test
 | `tramites` | Alta o ingreso a medio hacer | Hasta 20 minutos |
 | `tablas_entregadas` | Huella de la única lista de votantes por la que respondió | Sin borrado automático |
 | `invitaciones` | Solo en el ensayo: DNI inventado y si se abrió el enlace | Sin borrado automático |
+| `consultas_vistas` | Copia de los datos públicos de cada consulta: preguntas, fechas y clave de los custodios | Sin borrado automático |
 
 Los vencidos se limpian cada 10 minutos.
 
@@ -225,9 +226,13 @@ Los vencidos se limpian cada 10 minutos.
 | `bloques`, `partes`, `avales` | Totales, y las partes y firmas de los custodios |
 | `custodios` | Nombre y datos públicos de cada uno. Las partes de clave que se mandan entre ellos, cifradas |
 | `planes` | Entre el cierre y la publicación, qué voto va en cada grupo. Después se borra. Si no se abre en 30 días, también |
+| `partes_plan` | Las partes de los custodios para abrir las tablas por grupo. Se borran al publicarlas |
 | `registros` | El registro público que firmó identidad |
+| `consultas` | Preguntas, fechas, estado, y si ya se borraron el orden interno y los votos cifrados |
+| `administradores`, `altas_admin`, `desafios`, `sesiones_admin` | Nombre y llave de acceso de cada administrador, invitaciones y sesiones |
+| `auditoria` | Las acciones de los administradores, con fecha |
 
-La administración usa la misma base que votación. Guarda sus acciones con fecha, pero no registra votos.
+La administración usa la misma base que votación. La auditoría no registra votos.
 
 ### Lo que no se guarda
 

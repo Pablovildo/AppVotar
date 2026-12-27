@@ -150,7 +150,7 @@ No depende de contratos. En este orden:
 3. **Custodios:** firmas cruzadas antes de abrir (hecho), archivo de clave protegido con frase, herramienta firmada y [guía paso a paso](guia-custodios.md) (la guía está hecha).
 4. **Administración:** dos personas para publicar o cancelar, y baja de administradores.
 5. **Registro público de personas habilitadas (hecho)** para detectar votantes agregados.
-6. **Operación:** envío real de emails, límites de intentos compartidos, copias, borrado por plazo y prueba de carga.
+6. **Operación:** envío real de emails, límites de intentos compartidos, borrado de las cuentas por plazo y prueba de carga. Las copias y el borrado de los votos cifrados a los 30 días del cierre ya están hechos.
 7. **Conector de identidad**, cuando se elija proveedor.
 
 El ensayo necesita el punto 1 y la guía del punto 3. Los puntos 2 a 6 van antes de la auditoría, para no pagarla dos veces.
