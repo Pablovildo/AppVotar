@@ -7,6 +7,7 @@
   "exports": { ".": "./src/index.ts", "./rapido": "./src/rapido.ts" },
   "scripts": {
     "test": "vitest run",
+    "auditar": "vitest run test/anonimato.test.ts --reporter=verbose",
     "tipos": "tsc --noEmit",
     "medir": "tsx scripts/medir.ts"
   },

@@ -7,6 +7,7 @@
     "demo": "tsx src/demo.ts",
     "ensayo": "tsx src/ensayo.ts",
     "test": "vitest run",
+    "auditar": "vitest run test/anonimato.test.ts --reporter=verbose",
     "tipos": "tsc --noEmit"
   },
   "devDependencies": {

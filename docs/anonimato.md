@@ -1,0 +1,280 @@
+# Cómo se guarda tu secreto
+
+Este documento tiene dos partes. La primera la puede leer cualquiera. La segunda es para quien quiera auditar AppVotar y comprobar que el voto es anónimo **sin tener que creernos**.
+
+- [Parte 1: explicado para todos](#parte-1-explicado-para-todos)
+- [Parte 2: para quien audita](#parte-2-para-quien-audita)
+
+> Describe el sistema instalado en tres servidores, como en [el ensayo](ensayo.md). En la demo todo corre junto en una computadora.
+>
+> AppVotar es una demo con personas inventadas. Todavía no la auditó nadie de afuera. No usar con datos reales.
+
+---
+
+# Parte 1: explicado para todos
+
+## El cuento de las cajitas
+
+Los chicos de una escuela quieren elegir qué poner en el patio: **un tobogán o una hamaca**. Nadie quiere que los demás sepan qué eligió. ¿Cómo hacen?
+
+**1. En la puerta está Pía.** Pía mira quién sos y te da **una ficha**. Una sola, para que nadie vote dos veces. La ficha no dice tu nombre: tiene un garabato. Pía no ve qué votás.
+
+**2. Vos elegís a solas.** Ponés tu voto en una **cajita con candado** y la cerrás. Desde ese momento nadie puede ver qué hay adentro. Ni la maestra.
+
+**3. Le das la cajita a Beto.** Beto junta las cajitas. Ve el garabato, pero no sabe de quién es. Y no puede abrir la cajita, porque **no tiene la llave**.
+
+**4. ¿Y quién tiene la llave?** Nadie la tiene entera. La llave está **partida en cinco pedacitos**, y cada pedacito lo cuida una persona distinta. Para abrir hacen falta por lo menos tres.
+
+**5. Ahora viene la magia.** Las cajitas no se abren de a una. Se juntan 50 o más, y se convierten en **una sola caja grande** que dice cuántos votos hay de cada cosa: "30 tobogán, 20 hamaca". Los que cuidan los pedacitos abren **solo la caja grande**.
+
+Así todos saben qué ganó, y nadie sabe qué eligió cada uno. 🎉
+
+## Quién sabe qué
+
+| | ¿Sabe quién sos? | ¿Tiene tu voto? | ¿Puede leerlo solo? |
+|---|---|---|---|
+| **Pía**, la de la puerta | Sí | No | No |
+| **Beto**, el que junta cajitas | No | Sí, cerrado | No |
+| **Cada cuidador** de un pedacito de llave | No | Sí, cerrado | No |
+| **Los demás** | No | No | No |
+
+El truco es ese: **el que te conoce no tiene tu voto, y el que tiene tu voto no te conoce ni puede abrirlo.**
+
+## Tres preguntas que haría cualquiera
+
+**¿Y si alguien mira a qué hora voté?** La cajita se guarda sin la hora. Además, los resultados salen de a 50 votos o más, elegidos al azar. Nadie puede decir "votó Juan y justo subió el tobogán".
+
+**¿Cómo sé que contaron mi voto?** Al votar te dan un código, como el número de tu cajita. Después lo buscás en la lista de cajitas contadas. El código dice que tu cajita está, pero **no dice qué había adentro**.
+
+**¿Y si alguien hace trampa?** Uno solo no puede leer tu voto. Los cuidadores se vigilan entre sí: si a uno le muestran cajitas distintas que a los demás, no abren.
+
+## ¿Puede fallar?
+
+Sí, y es importante decirlo. **Ningún sistema por internet es perfecto.** Tu secreto se puede romper si:
+
+- **Varios se ponen de acuerdo para hacer trampa.** Por ejemplo, tres cuidadores, el que junta las cajitas y la de la puerta. Por eso tienen que ser personas que no trabajen juntas.
+- **Alguien te espía mientras votás,** mirando tu pantalla o con un virus en tu celular.
+- **Te dan una hoja de votar trucada.** Por eso la página tiene un código que otros controlan.
+- **Todos votan lo mismo.** Si los 50 eligieron tobogán, ya se sabe qué elegiste vos.
+
+---
+
+# Parte 2: para quien audita
+
+## Los nombres reales
+
+| En el cuento | En el sistema | Código |
+|---|---|---|
+| Pía, la puerta | Servicio de identidad | `apps/servidor/src/identidad` |
+| Garabato de la ficha | Seudónimo, distinto en cada consulta | `seudonimoDe` en `identidad/servicio.ts` |
+| Ficha | Permiso y habilitación firmados | `apps/servidor/src/permisos.ts` |
+| Cajita con candado | Voto cifrado (ElGamal exponencial sobre ristretto255) | `packages/cripto/src/voto.ts` |
+| Beto | Servicio de votación | `apps/servidor/src/votacion` |
+| Pedacitos de llave | Clave repartida entre custodios | `packages/cripto/src/claves.ts` |
+| Caja grande | Suma cifrada de un bloque | `sumarVotos` en `apertura.ts` |
+| Los cuidadores se vigilan | Firmas cruzadas de los custodios | `Custodio.avalar` y `Custodio.abrir` en `apertura.ts` |
+| Código de la cajita | Comprobante: huella del voto cifrado | `comprobante` en `voto.ts` |
+
+## El recorrido de un voto
+
+```mermaid
+sequenceDiagram
+    participant P as Celular
+    participant I as Identidad
+    participant V as Votación
+    participant C as Custodios
+    P->>I: Sesión y clave pública de un solo uso
+    I->>P: Seudónimo, permiso y habilitación firmados
+    Note over P: Cifra el voto y lo firma
+    P->>V: Voto cifrado, seudónimo y firmas
+    V->>P: Código de comprobante
+    Note over V: Junta un bloque de 50 o más, al azar
+    V->>C: Votos cifrados del bloque
+    C->>V: Cada uno verifica y firma el conjunto
+    C->>V: Parte para abrir solo la suma
+    Note over V: Publica el total y su prueba
+```
+
+Identidad y votación nunca se mandan datos de una persona durante la votación. El celular habla con cada uno por separado. Después del cierre, votación pide dos cosas a identidad: el registro de habilitados y, si la consulta lo anunció, los grupos para las tablas.
+
+## Qué se afirma
+
+> **Con los roles en manos de personas independientes, nadie puede saber qué votó una persona si no se juntan al mismo tiempo: los votos cifrados, tantos custodios como pide el umbral, y quien opera identidad para ponerle nombre al seudónimo.**
+
+Vale mientras se cumpla todo esto. Si algo no se cumple, la afirmación no vale:
+
+1. Identidad, votación, página y custodios son personas independientes.
+2. El celular y el navegador no están comprometidos.
+3. La página que recibe la persona es la publicada.
+4. Las 50 personas o más de cada bloque son reales. Ver [L4](#límites-conocidos).
+5. No todos votaron igual en el bloque o grupo.
+6. La criptografía usada es correcta. **Es lo que falta que confirme un especialista externo.**
+
+## Comprobarlo en 5 minutos
+
+Hace falta Node 22 o superior y el código de este repositorio:
+
+```bash
+npm install
+```
+
+```bash
+npm run auditar-anonimato
+```
+
+Hace votar a 60 personas inventadas por el recorrido real, copia **enteras** las dos bases y busca en ellas cualquier dato que una a alguien con su voto. También prueba qué puede hacer un custodio tramposo.
+
+| Prueba | Qué afirma |
+|---|---|
+| **S1** | La base de votación no tiene DNI, email ni datos de personas |
+| **S2** | La base de identidad no tiene votos, comprobantes ni las claves con que se firmaron |
+| **S3** | El DNI no se puede leer ni en la base de identidad |
+| **S4** | Ninguna columna dice cuándo votó alguien. En las tablas de votos, bloques, cuentas y habilitados, agregar una columna hace fallar la prueba. No cubre [L7](#límites-conocidos) |
+| **V1** | El pedido de voto no lleva la opción, el DNI, el email ni la sesión |
+| **V2** | El seudónimo no se calcula sin la clave de identidad, y cambia en cada consulta |
+| **P1** | Nada de lo público muestra seudónimos ni votos cifrados. El registro de habilitados y la lista de votos no se pueden emparejar |
+| **P2** | Después de contar, lo único abierto en la base son sumas de 50 o más |
+| **C1** | Dos votos iguales se cifran distinto: comparar no sirve |
+| **C2** | La forma y el tamaño del voto no delatan la opción |
+| **C3** | Un custodio solo no lee un voto, ni usando su clave por fuera de la herramienta |
+| **C4** | La herramienta de un custodio honesto se niega a abrir un voto suelto |
+| **C5** | Lo que se entrega para abrir el total no sirve para abrir un voto |
+| **L1** | **El límite:** con tantos custodios tramposos como el umbral y los votos cifrados, **sí se leen** |
+
+Las pruebas están en [`apps/servidor/test/anonimato.test.ts`](../apps/servidor/test/anonimato.test.ts) y [`packages/cripto/test/anonimato.test.ts`](../packages/cripto/test/anonimato.test.ts).
+
+**¿Y si las pruebas no detectan nada?** Para comprobarlo metimos seis fugas a propósito, de a una. Cada una hizo fallar la prueba que correspondía:
+
+| Fuga agregada | La detectó |
+|---|---|
+| Guardar la hora de cada voto | S4 |
+| Guardar el DNI sin proteger | S3 |
+| Que identidad guarde la clave del votante | S2 |
+| Calcular el seudónimo sin clave secreta | V2 |
+| Publicar los seudónimos de quienes votaron | P1 |
+| Cifrar sin azar | C1 |
+
+Recomendamos que el auditor invente las suyas. **Las pruebas no demuestran que no exista otra fuga:** muestran que estas no están.
+
+### Otras pruebas relacionadas
+
+| Qué | Dónde |
+|---|---|
+| No se puede restar: un custodio rechaza el mismo bloque con un voto más, aun con pedidos simultáneos o tras reiniciar | `packages/cripto/test/custodio.test.ts` |
+| Nadie entrega su parte sin las firmas de los demás sobre los mismos votos | `packages/cripto/test/apertura.test.ts` |
+| Con 99 votos no se muestra nada; con 100 se arma un bloque de 50 | `apps/servidor/test/escrutinio.test.ts` |
+| Un bloque unánime no se publica solo mientras la consulta está abierta | `apps/servidor/test/escrutinio.test.ts` |
+| El servidor nunca recibe una parte de la clave sin cifrar | `apps/servidor/test/ceremonia.test.ts` |
+| Las tablas por grupo no permiten aislar a nadie en los casos probados | `packages/cripto/test/plan.test.ts`, `apps/servidor/test/tablas.test.ts` |
+| Identidad no recibe votos, y votación no tiene cuentas | `apps/servidor/test/separados.test.ts` |
+| Una página publicada con un archivo cambiado se detecta | `apps/servidor/test/pagina.test.ts` |
+
+Para correr todas:
+
+```bash
+npm test
+```
+
+## Qué guarda cada uno
+
+### Identidad
+
+| Tabla | Qué tiene | Cuánto dura |
+|---|---|---|
+| `cuentas` | DNI protegido con una clave que está fuera de la base (HMAC). Quien tenga las dos cosas puede probar todos los números. Además, email, contraseña con Argon2id, sexo, nacimiento, ciudad, provincia | Sin borrado automático |
+| `habilitados` | Consulta y seudónimo de quien pidió votar. Sin hora | Sin borrado automático |
+| `sesiones` | Sesión y vencimiento, redondeado a la hora | Hasta 2 horas |
+| `tramites` | Alta o ingreso a medio hacer | Hasta 20 minutos |
+| `tablas_entregadas` | Huella de la única lista de votantes por la que respondió | Sin borrado automático |
+| `invitaciones` | Solo en el ensayo: DNI inventado y si se abrió el enlace | Sin borrado automático |
+
+Los vencidos se limpian cada 10 minutos.
+
+### Votación
+
+| Tabla | Qué tiene |
+|---|---|
+| `votos` | Consulta, seudónimo, comprobante, voto cifrado, credencial y bloque. Sin columnas de hora ni orden, pero ver [L7](#límites-conocidos) |
+| `bloques`, `partes`, `avales` | Totales, y las partes y firmas de los custodios |
+| `custodios` | Nombre y datos públicos de cada uno. Las partes de clave que se mandan entre ellos, cifradas |
+| `planes` | Entre el cierre y la publicación, qué voto va en cada grupo. Después se borra. Si no se abre en 30 días, también |
+| `registros` | El registro público que firmó identidad |
+
+La administración usa la misma base que votación. Guarda sus acciones con fecha, pero no registra votos.
+
+### Lo que no se guarda
+
+- **IP y pedidos.** Fastify tiene el registro apagado (`logger: false` en `http.ts`) y Caddy no guarda accesos ni errores con IP. El límite de intentos usa la IP en memoria durante un minuto. En el ensayo con tres instalaciones y 105 votos, los registros no tenían ninguna dirección.
+- **Qué opción se eligió.** Votación rechaza cualquier dato de más en el pedido.
+- **La clave privada completa.** No existe en ningún momento.
+
+## Ataques, uno por uno
+
+| Quién ataca | Qué consigue | Qué lo frena |
+|---|---|---|
+| Público | Totales de 50 o más, comprobantes y cuántas personas se habilitaron | Bloques mínimos, elegidos al azar |
+| Alguien que vio votar a una persona | Que participó. No en qué bloque quedó mientras hay otros esperando | Selección al azar en `armarBloques` |
+| Quien roba la base de votación | Votos cifrados y seudónimos | Cifrado; no hay datos de personas |
+| Quien roba la base de identidad | Datos personales y email. No qué votó cada uno | No hay votos |
+| Quien opera identidad | Quién pidió votar en cada consulta | No recibe votos ni tiene claves de custodios |
+| Quien opera votación | Seudónimos, votos cifrados, y puede observar IP y hora mientras llegan | No puede descifrar. Sin identidad no tiene nombres |
+| Identidad y votación juntas | De quién es cada voto cifrado, **pero no qué dice**. Ver [L4](#límites-conocidos): pueden fabricar votantes | Custodios |
+| Un custodio solo | Nada de un voto individual | Umbral y pruebas C3 a C5 |
+| Votación con custodios tramposos | Nada, hasta 2 tramposos en la configuración de 5 custodios, 3 para abrir y 4 firmas | Firmas cruzadas y memoria de cada custodio |
+| Tantos custodios como el umbral, con los votos cifrados | **Leen votos de seudónimos.** Con identidad, saben de quién son | Solo la independencia de las personas |
+| Quien publica la página | **Podría espiar votos** cambiando el código | Comprobación de versión, con límites |
+| Quien quiere comprar votos | El comprobante no muestra la opción | No impide que alguien mire la pantalla |
+
+## Límites conocidos
+
+- **L1. Custodios que se ponen de acuerdo.** Si se juntan tantos como el umbral y tienen los votos cifrados, los leen. No se elimina: se elige bien a los custodios.
+- **L2. Identidad sabe quién es cada seudónimo.** Es necesario para que nadie vote dos veces. También sabe quién participó.
+- **L3. Página distinta para una sola persona.** La comprobación de versión detecta un cambio general, no uno dirigido a alguien.
+- **L4. Votantes inventados.** Si 49 votos de un bloque de 50 son de quien ataca, por resta conoce el que falta. Votación sola no puede: hace falta la firma de identidad. Identidad sí puede inventar personas. El registro público muestra cuántas habilitó, y **alguien independiente tiene que compararlo con las validaciones reales**.
+- **L5. Unanimidad.** Si al cierre todos votaron igual, el total lo dice.
+- **L6. Observación en vivo.** El programa no guarda IP ni hora, pero quien opera un servidor puede modificarlo para verlas. Si los dos operadores comparan horarios, saben qué voto cifrado es de quién. Ya lo sabrían por el seudónimo.
+- **L7. Orden de llegada dentro de PostgreSQL. Hallazgo abierto.** No hay ninguna columna con la hora ni el orden, pero PostgreSQL numera internamente cada escritura (`xmin`, `ctid`). Con acceso directo a la base se puede reconstruir en qué orden entraron los votos o se habilitaron las personas, y una copia puede conservarlo. No permite leer un voto. Sí permite, a quien además vio votar a alguien, saber cuál es su voto cifrado y en qué bloque quedó. **Arreglo propuesto:** reescribir las tablas en orden aleatorio al cerrar y antes de cada copia, y revisar los registros internos (WAL).
+- **L8. Los votos cifrados no se borran.** Falta definir cuánto se guardan. Si en el futuro se rompe esta criptografía, por ejemplo con una computadora cuántica, los votos guardados se podrían leer. **Recomendación:** borrarlos en ambos servicios, y en sus copias, después del plazo de reclamos.
+- **L9. Tablas por grupo.** La revisión de a dos tablas es exacta. La de todas juntas es una búsqueda: puede encontrar un problema, no demostrar que no exista. Ver [el diseño](desagregacion.md#límites).
+- **L10. El panel de la demo** tiene las claves de los custodios que simula y puede abrir votos. No se incluye en el ensayo.
+
+## Qué falta que revise alguien de afuera
+
+Las pruebas las escribió el mismo equipo que hizo el sistema, y la revisión anterior fue un agente automático. **Nada de eso reemplaza a un auditor independiente.** Le pedimos que mire, en este orden:
+
+1. **`packages/cripto/src/probar.ts`.** Código propio que cifra y arma las pruebas. Maneja el azar del voto: un error ahí rompe el secreto.
+2. **`packages/cripto/src/claves.ts`.** Generación de la clave entre custodios, a la luz de [este trabajo de 2024](https://eprint.iacr.org/2024/915).
+3. **`threshold-elgamal`.** La biblioteca de base no está auditada.
+4. **`packages/cripto/src/apertura.ts`.** ¿Se pueden esquivar las firmas o la memoria del custodio para que se abran dos conjuntos que se superpongan?
+5. **`packages/cripto/src/plan.ts`.** ¿Alguna combinación de tablas aísla a una persona?
+6. **Tiempo de cómputo.** Los números grandes de JavaScript no operan en tiempo constante.
+7. **`packages/cripto/nativo`.** El verificador rápido. No maneja claves, pero decide qué votos valen.
+8. **La instalación real:** quién tiene cada acceso, qué registran el proveedor y la red, y quién maneja el dominio.
+
+La lista completa de preguntas está en [el plan del piloto](piloto.md#auditoría).
+
+## Controles durante una consulta real
+
+- [ ] Identidad, votación, página y cada custodio son personas distintas, y sus nombres son públicos.
+- [ ] Los custodios compararon por teléfono el código de la clave.
+- [ ] La huella de la consulta se publicó por un canal ajeno a la aplicación.
+- [ ] Dos personas o más [comprobaron la página](guia-custodios.md#comprobar-la-página) desde lugares distintos, sin avisar cuándo.
+- [ ] Alguien independiente comparó el registro de habilitados con las validaciones del proveedor.
+- [ ] Los servidores ejecutan esta versión del código, sin cambios. **Hoy no hay una forma automática de comprobarlo a distancia:** el auditor necesita acceso.
+- [ ] Los registros del servidor y del proveedor no tienen IP ni horarios de votos.
+- [ ] Está escrito cuándo se borran los votos cifrados y las copias.
+
+## Cómo se construyó
+
+| Etapa | Qué aportó al anonimato |
+|---|---|
+| Prueba técnica | Voto cifrado, clave repartida y suma sin abrir |
+| Recorrido del votante | Seudónimo por consulta. Base sin hora ni IP |
+| Bloques y custodios | Mínimo de 50, selección al azar y custodios con memoria |
+| Administración | Clave creada por los custodios, que comparan un código |
+| Resultados por grupo | Un único plan revisado por cada custodio |
+| Refuerzo de custodios | Firmas cruzadas y votos habilitados por identidad |
+| Separación de identidad | Servidores, bases y claves distintos. Registro público |
+| Separación de la página | Tercer servidor y versión que cualquiera comprueba |
+
+El detalle está en el historial del repositorio (`git log`), en los [requisitos](requisitos.md) y en el [documento de criptografía](../packages/cripto/README.md).

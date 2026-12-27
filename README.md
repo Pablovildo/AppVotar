@@ -3,7 +3,8 @@
 Consultas ciudadanas con identidad validada y voto secreto. **Es una demo simulada: no usar con datos reales.**
 
 - [Requisitos y plan de entregas](docs/requisitos.md)
-- [Cómo se protege el voto](packages/cripto/README.md)
+- **[Cómo se guarda tu secreto](docs/anonimato.md)**: explicado para todos, y cómo auditarlo
+- [Detalle de la criptografía](packages/cripto/README.md)
 - [Cómo se protegen los resultados por sexo, edad y lugar](docs/desagregacion.md)
 - [Plan del piloto real](docs/piloto.md)
 - [Guía para organizar el ensayo](docs/ensayo.md) y [guía para custodios](docs/guia-custodios.md)
@@ -105,6 +106,7 @@ Además de lo que indica el README de criptografía:
 - Límite de intentos compartido entre servidores. Hoy vive en la memoria de cada proceso.
 - Configurar proxies y monitoreo para que no guarden IP ni horario de los votos.
 - Publicar la página con alguien que no opere la votación, y designar a quienes la comprueben. Ver la [revisión independiente](docs/piloto.md#lo-que-encontró-la-revisión-independiente).
+- Resolver los hallazgos abiertos de [anonimato](docs/anonimato.md#límites-conocidos): el orden de llegada que conserva PostgreSQL (L7) y el plazo para borrar los votos cifrados (L8).
 - Quitar el panel de la demo: tiene en el servidor las claves de los custodios que simula, así que podría abrir votos.
 - Distribuir la herramienta del custodio firmada y por un canal independiente, y proteger el archivo de clave con una frase.
 - Exigir dos administradores para publicar o cancelar, y poder dar de baja a uno. Hoy alcanza con uno.
