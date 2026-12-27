@@ -1,4 +1,4 @@
-import { EN_BLANCO, type Consulta, type Voto } from '@appvotar/cripto'
+import { EN_BLANCO, type Consulta, type VotoFirmado } from '@appvotar/cripto'
 import { useEffect, useRef, useState } from 'react'
 import { api, ErrorApi, SinConexion } from './api.ts'
 import { usoDeDatos } from './textos.ts'
@@ -16,15 +16,17 @@ function mezclar(opciones: readonly string[]): string[] {
   return [...r, EN_BLANCO]
 }
 
-type Cifrado = { voto: Voto; codigo: string }
+type Cifrado = { firmado: VotoFirmado; codigo: string }
 
 async function armar(consulta: Consulta, elecciones: Record<string, string>, previo: Cifrado | null) {
-  const { seudonimo, permiso } = await api.permiso(consulta.config.id)
-  if (previo?.voto.id === seudonimo) return { permiso, cifrado: previo }
+  if (previo) {
+    const { seudonimo, permiso } = await api.permiso(consulta.config.id)
+    if (previo.firmado.voto.id === seudonimo) return { permiso, cifrado: previo }
+  }
   const { cifrar } = await import('./cifrado.ts').catch(() => {
     throw new Error('Se cortó la conexión antes de enviar tu voto. Probá de nuevo.')
   })
-  return { permiso, cifrado: await cifrar(consulta, seudonimo, elecciones) }
+  return cifrar(consulta, elecciones, (clave) => api.permiso(consulta.config.id, clave))
 }
 
 /** Un permiso dura 10 minutos. Pasados 5 se pide otro. */
@@ -63,7 +65,7 @@ export function Votar({ consulta, listo, salir, sinSesion }: Props) {
       const listoYa = previo && Date.now() - previo.desde < VIGENCIA_ADELANTO ? await previo.armado.catch(() => null) : null
       const { permiso, cifrado: propioVoto } = listoYa ?? await armar(consulta, elecciones, cifrado.current)
       cifrado.current = propioVoto
-      const r = await api.votar(permiso, propioVoto.voto)
+      const r = await api.votar(permiso, propioVoto.firmado)
       // El código se calcula acá. Si el servidor respondiera otro, no guardó este voto.
       const propio = propioVoto.codigo
       if (r.comprobante !== propio) throw new Error(`El servidor no confirmó tu voto. Anotá este código y avisá a quien organiza: ${propio}`)

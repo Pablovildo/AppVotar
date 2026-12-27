@@ -6,6 +6,9 @@ import {
 import { claveDeVerificacion, combinarPartes, type ParteSecreta } from './claves.ts'
 import { verificarConsulta, type Consulta } from './consulta.ts'
 import { revisarPlan, type Tabla } from './plan.ts'
+import {
+  exigirAvales, firmarAval, publicaDe, verificarCredencial, type Aval, type TipoDeAval, type VotoFirmado,
+} from './firmas.ts'
 import { conMotor } from './motor.ts'
 import { verificarVotoLento, type Voto } from './voto.ts'
 
@@ -21,7 +24,7 @@ export type Resultado = Record<string, Record<string, number>>
 /** Suma cifrada de un conjunto de votos, lista para abrir. */
 export type Conjunto = { readonly id: string; readonly cantidad: number; readonly sumas: readonly Cifrado[] }
 
-/** Lo que un custodio ya contó: id de voto → id de apertura. Debe sobrevivir a un reinicio. */
+/** Lo que un custodio ya firmó: id de voto → id de apertura. Debe sobrevivir a un reinicio. */
 export interface Memoria {
   leer(): Promise<readonly (readonly [voto: string, apertura: string])[]>
   /** Debe terminar recién cuando quedó escrito de forma durable. */
@@ -89,92 +92,137 @@ export async function sumarTablas(consulta: Consulta, votos: readonly Voto[], ta
 const PLAN = '*plan*'
 
 const idApertura = (votos: readonly Voto[]) => huella(votos.map(huella).sort())
+const idPlan = (aperturas: readonly string[], tablas: readonly Tabla[]) => huella({ bloques: [...aperturas].sort(), tablas })
+/** Identifica un conjunto de votos: es lo que firman los custodios. */
+export const aperturaDe = idApertura
+export const planDe = (bloques: readonly (readonly Voto[])[], tablas: readonly Tabla[]): string => idPlan(bloques.map(idApertura), tablas)
 
 const ctx = (c: Consulta, idApertura: string, custodio: number, i: number) =>
   contexto(c.huella, idApertura, 'apertura', { participantIndex: custodio, optionIndex: i + 1 })
 
 /**
- * Herramienta del custodio. No confía en el servidor: recibe los votos cifrados,
- * los verifica, los suma por su cuenta y se niega a abrir lo que pueda aislar un voto.
+ * Herramienta del custodio. No confía en el servidor ni en los demás custodios. Trabaja en dos pasos:
+ *
+ * 1. `avalar`: verifica los votos y firma que acepta ese conjunto y ninguno que se superponga.
+ * 2. `abrir`: entrega su parte solo si ve las firmas de suficientes custodios sobre el mismo conjunto.
+ *
+ * Sin el segundo paso, un servidor aliado con un custodio podría mostrarle a cada uno de los demás un
+ * conjunto distinto, y la resta revelaría un voto.
  */
 export class Custodio {
   // Privado de verdad: no aparece en registros ni en JSON.
   readonly #clave: bigint
+  readonly #claveFirma: string
   readonly #consulta: Consulta
   readonly #memoria: Memoria
-  readonly #abiertos: Map<string, string>
+  /** Id de voto → conjunto al que quedó comprometido. Incluye los que se están verificando. */
+  readonly #reservados: Map<string, string>
+  /** Conjuntos ya verificados y anotados en la memoria. */
+  readonly #firmados: Set<string>
 
   private constructor(
-    readonly numero: number, consulta: Consulta, clave: bigint, memoria: Memoria, abiertos: Map<string, string>,
+    readonly numero: number, consulta: Consulta, clave: bigint, claveFirma: string, memoria: Memoria, reservados: Map<string, string>,
   ) {
     this.#memoria = memoria
-    this.#abiertos = abiertos
+    this.#reservados = reservados
+    this.#firmados = new Set(reservados.values())
     this.#consulta = consulta
     this.#clave = clave
+    this.#claveFirma = claveFirma
   }
 
   static async crear(
-    numero: number, consulta: Consulta, partes: readonly ParteSecreta[], memoria: Memoria,
+    numero: number, consulta: Consulta, partes: readonly ParteSecreta[], claveFirma: string, memoria: Memoria,
   ): Promise<Custodio> {
     const propia = structuredClone(consulta)
     await verificarConsulta(propia)
-    return new Custodio(numero, propia, combinarPartes(numero, propia.aportes, partes), memoria, new Map(await memoria.leer()))
+    if (publicaDe(claveFirma) !== propia.aportes[numero - 1]?.firma) throw new Error('La clave de firma no es la de este custodio')
+    return new Custodio(numero, propia, combinarPartes(numero, propia.aportes, partes), claveFirma, memoria, new Map(await memoria.leer()))
   }
 
-  async abrir(pedido: readonly Voto[]): Promise<ParteApertura> {
-    const votos = structuredClone(pedido) // Nadie puede cambiar el pedido mientras se verifica.
+  /** Comprueba que cada voto sea válido y de una persona habilitada por identidad. */
+  async #verificar(votos: readonly VotoFirmado[]): Promise<void> {
+    if (!votos.every((v) => verificarCredencial(this.#consulta, v))) throw new Error('Hay un voto sin una habilitación válida del servicio de identidad')
+    await verificarYSumar(this.#consulta, votos.map((v) => v.voto))
+  }
+
+  async avalar(pedido: readonly VotoFirmado[]): Promise<Aval> {
+    const firmados = structuredClone(pedido) // Nadie puede cambiar el pedido mientras se verifica.
+    const votos = firmados.map((v) => v.voto)
     const id = idApertura(votos)
     // Se reserva antes de cualquier espera: dos pedidos simultáneos no pueden superponerse.
     // Repetir exactamente el mismo pedido es seguro y permite reintentar.
-    if (votos.some((v) => this.#abiertos.has(v.id) && this.#abiertos.get(v.id) !== id))
+    if (votos.some((v) => this.#reservados.has(v.id) && this.#reservados.get(v.id) !== id))
       throw new Error('Algún voto ya se contó en otra apertura')
-    const nuevos = votos.filter((v) => !this.#abiertos.has(v.id))
-    for (const v of nuevos) this.#abiertos.set(v.id, id)
-    let conjunto: Conjunto
+    const nuevos = votos.filter((v) => !this.#reservados.has(v.id))
+    for (const v of nuevos) this.#reservados.set(v.id, id)
     try {
-      conjunto = await verificarYSumar(this.#consulta, votos)
-      // Se anota antes de entregar nada: si el equipo se apaga justo después, no se olvida.
+      await this.#verificar(firmados)
+      // Se anota antes de firmar: si el equipo se apaga justo después, no se olvida.
       if (nuevos.length) await this.#memoria.anotar(nuevos.map((v) => v.id), id)
     } catch (error) {
-      for (const v of nuevos) this.#abiertos.delete(v.id)
+      for (const v of nuevos) this.#reservados.delete(v.id)
       throw error
     }
+    this.#firmados.add(id)
+    return firmarAval(this.#consulta, 'bloque', this.numero, id, this.#claveFirma)
+  }
 
-    return this.#parte(conjunto)
+  /** `avales` llega por el servidor. No importa: las firmas no se pueden inventar, y si faltan no se entrega nada. */
+  async abrir(pedido: readonly Voto[], avales: readonly Aval[]): Promise<ParteApertura> {
+    const votos = structuredClone(pedido)
+    const id = idApertura(votos)
+    this.#exigirFirmado('bloque', id, structuredClone(avales))
+    return this.#parte(await sumarVotos(this.#consulta, votos))
+  }
+
+  #exigirFirmado(tipo: TipoDeAval, id: string, avales: readonly Aval[]): void {
+    if (!this.#firmados.has(id)) throw new Error('Este conjunto de votos no es el que se firmó')
+    exigirAvales(this.#consulta, tipo, id, avales)
   }
 
   /**
-   * Abre todas las tablas por grupo, de una sola vez. `bloques` son todos los votos de la consulta.
+   * Firma todas las tablas por grupo, de una sola vez. `bloques` son todos los votos de la consulta.
    * Acepta un único plan para siempre: otro distinto, aunque sea seguro solo, podría restarse con este.
    */
-  async abrirTablas(pedido: { bloques: readonly (readonly Voto[])[]; tablas: readonly Tabla[] }, segundos?: number): Promise<ParteApertura[]> {
+  async avalarTablas(pedido: { bloques: readonly (readonly VotoFirmado[])[]; tablas: readonly Tabla[] }, segundos?: number): Promise<Aval> {
     const { bloques, tablas } = structuredClone(pedido)
-    const ids = bloques.map(idApertura)
-    const plan = huella({ bloques: [...ids].sort(), tablas })
-    if ((this.#abiertos.get(PLAN) ?? plan) !== plan) throw new Error('Ya se aceptó otro plan de tablas')
-    // Los bloques que este custodio abrió tienen que estar, y ser exactamente los mismos.
-    const lugar = new Map(bloques.flatMap((b, i) => b.map((v) => [v.id, ids[i]!] as const)))
-    for (const [voto, apertura] of this.#abiertos)
+    const ids = bloques.map((b) => idApertura(b.map((v) => v.voto)))
+    const plan = idPlan(ids, tablas)
+    if ((this.#reservados.get(PLAN) ?? plan) !== plan) throw new Error('Ya se aceptó otro plan de tablas')
+    // Los bloques que este custodio firmó tienen que estar, y ser exactamente los mismos.
+    const lugar = new Map(bloques.flatMap((b, i) => b.map((v) => [v.voto.id, ids[i]!] as const)))
+    for (const [voto, apertura] of this.#reservados)
       if (voto !== PLAN && lugar.get(voto) !== apertura) throw new Error('El plan no coincide con los bloques que ya se abrieron')
 
+    if (ids.some((id, i) => bloques[i]!.some((v) => this.#reservados.has(v.voto.id)) && !this.#firmados.has(id)))
+      throw new Error('Hay un bloque que todavía se está verificando')
+
     // Se reserva antes de cualquier espera. Desde ahora solo se pueden abrir estos mismos bloques.
-    const nuevos = bloques.map((b, i) => ({ id: ids[i]!, votos: b.filter((v) => !this.#abiertos.has(v.id)) })).filter((b) => b.votos.length)
-    const planNuevo = !this.#abiertos.has(PLAN)
-    for (const b of nuevos) for (const v of b.votos) this.#abiertos.set(v.id, b.id)
-    this.#abiertos.set(PLAN, plan)
-    let conjuntos: Conjunto[]
+    const nuevos = bloques.map((b, i) => ({ id: ids[i]!, votos: b.filter((v) => !this.#reservados.has(v.voto.id)) })).filter((b) => b.votos.length)
+    const planNuevo = !this.#reservados.has(PLAN)
+    const idsDe = (b: { votos: readonly VotoFirmado[] }) => b.votos.map((v) => v.voto.id)
+    for (const b of nuevos) for (const v of idsDe(b)) this.#reservados.set(v, b.id)
+    this.#reservados.set(PLAN, plan)
     try {
-      await revisarPlan(this.#consulta.config, bloques.map((b) => b.map((v) => v.id)), tablas, segundos)
-      for (const b of nuevos) await verificarYSumar(this.#consulta, b.votos)
-      conjuntos = await sumarTablas(this.#consulta, bloques.flat(), tablas)
-      for (const b of nuevos) await this.#memoria.anotar(b.votos.map((v) => v.id), b.id)
+      await revisarPlan(this.#consulta.config, bloques.map((b) => b.map((v) => v.voto.id)), tablas, segundos)
+      for (const b of nuevos) await this.#verificar(b.votos)
+      for (const b of nuevos) await this.#memoria.anotar(idsDe(b), b.id)
       if (planNuevo) await this.#memoria.anotar([PLAN], plan)
     } catch (error) {
-      for (const b of nuevos) for (const v of b.votos) this.#abiertos.delete(v.id)
-      if (planNuevo) this.#abiertos.delete(PLAN)
+      for (const b of nuevos) for (const v of idsDe(b)) this.#reservados.delete(v)
+      if (planNuevo) this.#reservados.delete(PLAN)
       throw error
     }
-    return Promise.all(conjuntos.map((c) => this.#parte(c)))
+    for (const b of nuevos) this.#firmados.add(b.id)
+    this.#firmados.add(plan)
+    return firmarAval(this.#consulta, 'tablas', this.numero, plan, this.#claveFirma)
+  }
+
+  async abrirTablas(pedido: { bloques: readonly (readonly Voto[])[]; tablas: readonly Tabla[] }, avales: readonly Aval[]): Promise<ParteApertura[]> {
+    const { bloques, tablas } = structuredClone(pedido)
+    this.#exigirFirmado('tablas', planDe(bloques, tablas), structuredClone(avales))
+    return Promise.all((await sumarTablas(this.#consulta, bloques.flat(), tablas)).map((c) => this.#parte(c)))
   }
 
   async #parte(conjunto: Conjunto): Promise<ParteApertura> {
@@ -193,17 +241,21 @@ export class Custodio {
   }
 }
 
-/** Lo que se publica de un bloque abierto: huella completa de cada voto, suma cifrada y partes de los custodios. */
-export type PruebaDeBloque = { readonly votos: readonly string[]; readonly sumas: readonly Cifrado[]; readonly partes: readonly ParteApertura[] }
+/** Lo que se publica de un bloque abierto: huella completa de cada voto, suma cifrada, firmas y partes de los custodios. */
+export type PruebaDeBloque = {
+  readonly votos: readonly string[]; readonly sumas: readonly Cifrado[]; readonly avales: readonly Aval[]; readonly partes: readonly ParteApertura[]
+}
 
 /**
- * Para el público: comprueba que los custodios abrieron exactamente estos votos y recalcula el total.
+ * Para el público: comprueba que los custodios firmaron y abrieron exactamente estos votos y recalcula el total.
  * No necesita los votos cifrados. Que la suma salga de esos votos lo garantiza la herramienta de cada custodio.
  */
-export async function verificarBloque(consulta: Consulta, { votos, sumas, partes }: PruebaDeBloque): Promise<Resultado> {
+export async function verificarBloque(consulta: Consulta, { votos, sumas, avales, partes }: PruebaDeBloque): Promise<Resultado> {
   await verificarConsulta(consulta)
   if (votos.length < consulta.config.tamanioBloque || new Set(votos).size !== votos.length) throw new Error('El bloque no es válido')
-  return combinarPartesDeApertura(consulta, { id: huella([...votos].sort()), cantidad: votos.length, sumas }, partes)
+  const id = huella([...votos].sort())
+  exigirAvales(consulta, 'bloque', id, avales)
+  return combinarPartesDeApertura(consulta, { id, cantidad: votos.length, sumas }, partes)
 }
 
 /** Combina las partes de los custodios. Cualquiera puede repetir este cálculo. */

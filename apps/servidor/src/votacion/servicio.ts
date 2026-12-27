@@ -2,7 +2,8 @@ import '@appvotar/cripto/rapido' // Verifica los votos en otros hilos: el servid
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { KeyObject } from 'node:crypto'
 import {
-  comprobante, verificarVoto, type AporteClave, type ConfigConsulta, type Consulta, type ParteApertura, type Voto,
+  comprobante, verificarCredencial, verificarVoto,
+  type AporteClave, type Aval, type ConfigConsulta, type Consulta, type Credencial, type ParteApertura, type Voto, type VotoFirmado,
 } from '@appvotar/cripto'
 import type { Bd } from '../bd.ts'
 import { Aviso, configurar, objeto, texto } from '../http.ts'
@@ -10,8 +11,8 @@ import { leerPermiso, type Permiso } from '../permisos.ts'
 import {
   buscarConsulta, confirmarClave, custodioPorFicha, FASE, inscribirCustodio, leerCeremonia, leerInvitacion, prepararVotacion, recibirSobres,
 } from './consultas.ts'
-import { armarBloques, bloquesParaCustodio, leerComprobantes, leerResultados, recibirParte, votosDelBloque } from './escrutinio.ts'
-import { avanzarCierres, leerGrupos, planParaCustodio, recibirPartesDelPlan, type PedirGrupos } from './tablas.ts'
+import { armarBloques, bloquesParaCustodio, leerComprobantes, leerResultados, recibirAval, recibirParte, votosDelBloque } from './escrutinio.ts'
+import { avanzarCierres, leerGrupos, planParaCustodio, recibirAvalDelPlan, recibirPartesDelPlan, type PedirGrupos } from './tablas.ts'
 
 export type OpcionesVotacion = { bd: Bd; pedirGrupos: PedirGrupos; clavePermisos: KeyObject; maximoPorMinuto?: number }
 
@@ -29,6 +30,10 @@ const VOTO = objeto({
   }), 20),
 })
 const PERMISO = texto(1000)
+const CLAVE = texto(64, { pattern: '^[0-9a-f]{64}$' })
+const FIRMA = texto(128, { pattern: '^[0-9a-f]{128}$' })
+const CREDENCIAL = objeto({ clave: CLAVE, habilitacion: FIRMA, firma: FIRMA })
+const AVAL = objeto({ custodio: { type: 'integer' }, apertura: CLAVE, firma: FIRMA })
 const PARTE = objeto({
   custodio: { type: 'integer' },
   apertura: HEX,
@@ -36,6 +41,7 @@ const PARTE = objeto({
 })
 const APORTE = objeto({
   custodio: { type: 'integer' },
+  firma: CLAVE,
   compromisos: lista(HEX, 20),
   pruebas: lista(PRUEBA, 20),
 })
@@ -43,17 +49,17 @@ const FICHA = texto(100, { pattern: '^[\\w-]{20,}$' })
 const B64 = texto(500, { pattern: '^[\\w-]+$' })
 
 /** Verifica y guarda un voto. Devuelve false si la persona ya había votado o la consulta cerró. */
-export async function guardarVoto(bd: Bd, consulta: Consulta, seudonimo: string, voto: Voto): Promise<boolean> {
-  if (voto.id !== seudonimo || !(await verificarVoto(consulta, voto)))
+export async function guardarVoto(bd: Bd, consulta: Consulta, seudonimo: string, { voto, credencial }: VotoFirmado): Promise<boolean> {
+  if (voto.id !== seudonimo || !verificarCredencial(consulta, { voto, credencial }) || !(await verificarVoto(consulta, voto)))
     throw new Aviso(422, 'El voto llegó dañado y no se registró. Probá de nuevo.')
   // La clave primaria garantiza un solo voto aunque lleguen dos pedidos a la vez.
   // FOR SHARE hace que el armado de bloques y el cierre esperen a los votos en curso.
   const filas = await bd.consultar(
-    `INSERT INTO votos (consulta_id, seudonimo, comprobante, voto)
-     SELECT id, $2, $3, $4::jsonb FROM consultas
+    `INSERT INTO votos (consulta_id, seudonimo, comprobante, voto, credencial)
+     SELECT id, $2, $3, $4::jsonb, $5::jsonb FROM consultas
      WHERE id = $1 AND estado = 'publicada' AND now() >= abre AND now() < cierra FOR SHARE
      ON CONFLICT (consulta_id, seudonimo) DO NOTHING RETURNING 1`,
-    [consulta.config.id, seudonimo, comprobante(voto), JSON.stringify(voto)])
+    [consulta.config.id, seudonimo, comprobante(voto), JSON.stringify(voto), JSON.stringify(credencial)])
   if (!filas.length) return false
   // El voto ya está a salvo: si esto falla, los bloques se arman con el próximo voto o al cierre.
   await armarBloques(bd, consulta).catch((e) => console.error('No se pudieron armar bloques', e?.code ?? e?.name))
@@ -131,9 +137,9 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
     '/estado', { schema: { body: objeto({ permiso: PERMISO }) } },
     async ({ body }) => ({ comprobante: await registrado(await validarPermiso(body.permiso)) }))
 
-  app.post<{ Body: { permiso: string; voto: Voto } }>(
-    '/votos', { schema: { body: objeto({ permiso: PERMISO, voto: VOTO }) } },
-    async ({ body: { permiso, voto } }) => {
+  app.post<{ Body: { permiso: string; voto: Voto; credencial: Credencial } }>(
+    '/votos', { schema: { body: objeto({ permiso: PERMISO, voto: VOTO, credencial: CREDENCIAL }) } },
+    async ({ body: { permiso, voto, credencial } }) => {
       const p = await validarPermiso(permiso)
       const codigo = comprobante(voto)
       const yaVoto = (previo: string) => {
@@ -145,7 +151,7 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
       if (previo) return yaVoto(previo)
 
       const { consulta } = await buscar(p.consulta)
-      if (await guardarVoto(bd, consulta, p.seudonimo, voto)) return { comprobante: codigo }
+      if (await guardarVoto(bd, consulta, p.seudonimo, { voto, credencial })) return { comprobante: codigo }
       const ganador = await registrado(p)
       if (ganador) return yaVoto(ganador)
       throw (await buscar(p.consulta)).fase === 'programada'
@@ -208,6 +214,20 @@ export async function servicioVotacion(app: FastifyInstance, o: OpcionesVotacion
       const c = await conConsulta(pedido)
       return { publicado: await recibirPartesDelPlan(bd, c.consulta, c.numero, pedido.body.partes) }
     })
+  const propio = (numero: number, aval: Aval) => {
+    if (aval.custodio !== numero) throw new Aviso(422, 'La firma no corresponde a este custodio.')
+    return aval
+  }
+  app.post<{ Body: Aval }>('/custodio/tablas/aval', { schema: { body: AVAL } }, async (pedido) => {
+    const c = await conConsulta(pedido)
+    await recibirAvalDelPlan(bd, c.consulta, propio(c.numero, pedido.body))
+    return {}
+  })
+  app.post<{ Params: { n: string }; Body: Aval }>('/custodio/bloques/:n/aval', { schema: { body: AVAL } }, async (pedido) => {
+    const c = await conConsulta(pedido)
+    await recibirAval(bd, c.consulta, numeroDeBloque(pedido.params.n), propio(c.numero, pedido.body))
+    return {}
+  })
   app.get('/custodio/bloques', async (pedido) => {
     if (await sinPublicar(pedido)) return []
     const c = await conConsulta(pedido)

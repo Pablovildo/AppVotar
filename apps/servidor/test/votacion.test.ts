@@ -1,4 +1,4 @@
-import { cifrarVoto, comprobante } from '@appvotar/cripto'
+import { comprobante, firmarVoto, nuevaClaveDeFirma } from '@appvotar/cripto'
 import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { firmarPermiso } from '../src/permisos.ts'
@@ -12,7 +12,7 @@ afterAll(() => t.cerrar())
 const PLAZA = { destino: 'Una plaza' }
 const emitir = async (seudonimo: string, eleccion = PLAZA) => ({
   permiso: await firmarPermiso(t.firma.privateKey, { consulta: t.consulta.config.id, seudonimo }),
-  voto: await cifrarVoto(t.consulta, seudonimo, eleccion),
+  ...(await t.emitir(t.consulta, seudonimo, eleccion)),
 })
 const cantidad = async (s: string) => (await t.bdV.consultar('SELECT 1 FROM votos WHERE seudonimo = $1', [s])).length
 
@@ -20,9 +20,9 @@ it('vota de punta a punta y puede consultar su comprobante', async () => {
   const { sesion } = await t.alta('99200010')
   const p = await t.permiso(sesion)
   expect((await t.post('votacion/estado', { permiso: p.permiso })).datos).toEqual({ comprobante: null })
-  const voto = await cifrarVoto(t.consulta, p.seudonimo, PLAZA)
-  const r = await t.post('votacion/votos', { permiso: p.permiso, voto })
-  expect(r).toMatchObject({ estado: 200, datos: { comprobante: comprobante(voto) } })
+  const firmado = await t.emitir(t.consulta, p.seudonimo, PLAZA)
+  const r = await t.post('votacion/votos', { permiso: p.permiso, ...firmado })
+  expect(r).toMatchObject({ estado: 200, datos: { comprobante: comprobante(firmado.voto) } })
   expect((await t.post('votacion/estado', { permiso: p.permiso })).datos).toEqual(r.datos)
 })
 
@@ -49,6 +49,14 @@ it('rechaza permisos falsos o ajenos', async () => {
   expect(await cantidad('ana')).toBe(0)
 })
 
+it('con el permiso solo no alcanza: el voto lleva la firma de quien vota', async () => {
+  const v = await emitir('caro')
+  const ajena = firmarVoto(t.consulta, v.voto, nuevaClaveDeFirma(), v.credencial.habilitacion)
+  expect((await t.post('votacion/votos', { ...v, ...ajena })).estado).toBe(422)
+  expect((await t.post('votacion/votos', { permiso: v.permiso, voto: v.voto })).estado).toBe(400)
+  expect(await cantidad('caro')).toBe(0)
+})
+
 it('rechaza un voto dañado o con datos de más', async () => {
   const v = await emitir('extra')
   const conOpcion = { ...v, voto: { ...v.voto, opcion: 'Una plaza' } }
@@ -61,7 +69,7 @@ it('rechaza un voto dañado o con datos de más', async () => {
 
 it('no guarda la opción, el email ni la hora junto al voto', async () => {
   const columnas = await t.bdV.consultar(`SELECT column_name AS c FROM information_schema.columns WHERE table_name = 'votos'`)
-  expect(columnas.map((x) => x.c).sort()).toEqual(['bloque', 'comprobante', 'consulta_id', 'seudonimo', 'voto'])
+  expect(columnas.map((x) => x.c).sort()).toEqual(['bloque', 'comprobante', 'consulta_id', 'credencial', 'seudonimo', 'voto'])
   const todo = JSON.stringify(await t.bdV.consultar('SELECT * FROM votos'), (_k, v) => (typeof v === 'bigint' ? String(v) : v))
   for (const dato of ['Una plaza', 'Una biblioteca', 'blanco', '@']) expect(todo).not.toContain(dato)
 })

@@ -2,7 +2,7 @@
 import '@appvotar/cripto/rapido'
 import {
   combinarPartes, congelarConsulta, Custodio, generarAporte, huella, validarConfig,
-  type AporteClave, type ConfigConsulta, type Consulta, type Memoria, type Tabla, type Voto,
+  type AporteClave, type Aval, type ConfigConsulta, type Consulta, type Memoria, type Tabla, type VotoFirmado,
 } from '@appvotar/cripto'
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,6 +17,8 @@ type Datos = {
   config: ConfigConsulta
   aporte: AporteClave
   transporte: { publica: string; privada: string }
+  /** Con ella firma qué conjuntos de votos aceptó. */
+  claveFirma: string
   /** Mientras dura la ceremonia, las que generó este custodio. Después, solo las que recibió. */
   partes: Parte[]
   /** Se borra cuando el servidor confirma la inscripción. */
@@ -35,8 +37,10 @@ type EstadoCeremonia = {
 }
 
 export type BloquePendiente = { numero: number; cantidad: number }
+/** Lo que este custodio puede hacer ahora. `faltan`: quiénes todavía no firmaron lo que este custodio ya firmó. */
+export type Pendientes = { firmar: BloquePendiente[]; abrir: BloquePendiente[]; faltan: string[] }
 /** Tablas por grupo, después del cierre. `bloques` son los números de todos los bloques. */
-export type PlanPendiente = { bloques: number[]; tablas: Tabla[] }
+export type PlanPendiente = { bloques: number[]; tablas: Tabla[]; paso: 'firmar' | 'abrir' | 'esperar'; faltan: string[] }
 /** Hace un pedido al servicio de votación, con la credencial indicada. */
 export type Pedir = (ruta: string, ficha: string, cuerpo?: object) => Promise<any>
 export type PasoCeremonia =
@@ -137,9 +141,9 @@ export async function sumarse(o: {
     validarConfig(config)
     if (!config.nombresCustodios[numero - 1]) throw new Error('La invitación no corresponde a ningún custodio')
     if (!(await o.aceptar(config, config.nombresCustodios[numero - 1]!))) return false
-    const { aporte, partes } = await generarAporte(config.id, numero, config.custodios, config.umbral)
+    const { aporte, partes, claveFirma } = await generarAporte(config.id, numero, config.custodios, config.umbral)
     d = {
-      servidor: o.servidor, ficha: randomBytes(32).toString('base64url'), numero, config, aporte,
+      servidor: o.servidor, ficha: randomBytes(32).toString('base64url'), numero, config, aporte, claveFirma,
       transporte: await nuevoTransporte(), partes: partes.map((p) => ({ ...p, valor: p.valor.toString() })), invitacion: o.invitacion,
     }
     // Se guarda antes de inscribirse: si se corta la conexión, se puede repetir con la misma clave.
@@ -162,13 +166,28 @@ export async function abrirHerramienta(archivo: string, pedirPropio?: Pedir) {
     const conClave = () => {
       if (!d.consulta) throw new Error('La clave todavía no está lista')
       return (custodio ??= Custodio.crear(
-        d.numero, d.consulta, d.partes.map((p) => ({ ...p, valor: BigInt(p.valor) })), memoriaEnArchivo(`${archivo}.abiertos`, {
+        d.numero, d.consulta, d.partes.map((p) => ({ ...p, valor: BigInt(p.valor) })), d.claveFirma, memoriaEnArchivo(`${archivo}.abiertos`, {
           leer: () => d.anotadas,
           guardar: (s) => {
             d.anotadas = s
             guardar(archivo, d)
           },
         })))
+    }
+
+    const sinFirmar = (avales: Aval[]) => d.config.nombresCustodios.filter((_, i) => !avales.some((a) => a.custodio === i + 1))
+    const listo = (avales: Aval[]) => avales.length >= d.config.avales
+    const firmado = (avales: Aval[]) => avales.some((a) => a.custodio === d.numero)
+    const estadoDeBloques = async () => (await pedir('custodio/bloques', d.ficha)) as (BloquePendiente & { entregado: boolean; abierto: boolean; avales: Aval[] })[]
+    const bajar = async (b: BloquePendiente): Promise<VotoFirmado[]> => {
+      const { votos } = (await pedir(`custodio/bloques/${b.numero}`, d.ficha)) as { votos: VotoFirmado[] }
+      if (votos.length !== b.cantidad) throw new Error('El servidor entregó una cantidad de votos distinta a la anunciada')
+      return votos
+    }
+    const bajarTodos = async (numeros: number[]) => {
+      const bloques: VotoFirmado[][] = []
+      for (const n of numeros) bloques.push((await pedir(`custodio/bloques/${n}`, d.ficha)).votos)
+      return bloques
     }
 
     return {
@@ -226,27 +245,44 @@ export async function abrirHerramienta(archivo: string, pedirPropio?: Pedir) {
         return sin.length ? { paso: 'faltan-confirmaciones', faltan: sin } : { paso: 'lista', huella: d.consulta.huella }
       },
 
-      async pendientes(): Promise<BloquePendiente[]> {
-        const bloques = (await pedir('custodio/bloques', d.ficha)) as (BloquePendiente & { entregado: boolean; abierto: boolean })[]
-        return bloques.filter((b) => !b.entregado && !b.abierto).map(({ numero, cantidad }) => ({ numero, cantidad }))
+      async pendientes(): Promise<Pendientes> {
+        const bloques = (await estadoDeBloques()).filter((b) => !b.entregado && !b.abierto)
+        const elegir = (f: (b: (typeof bloques)[number]) => boolean) => bloques.filter(f).map(({ numero, cantidad }) => ({ numero, cantidad }))
+        const esperan = bloques.filter((b) => firmado(b.avales) && !listo(b.avales))
+        return {
+          firmar: elegir((b) => !firmado(b.avales)),
+          abrir: elegir((b) => firmado(b.avales) && listo(b.avales)),
+          faltan: d.config.nombresCustodios.filter((n) => esperan.some((b) => sinFirmar(b.avales).includes(n))),
+        }
       },
-      /** Verifica, suma y entrega la parte. Devuelve si con ella el bloque quedó publicado. */
+      /** Paso 1: verifica los votos y firma que acepta ese conjunto y ningún otro que se superponga. */
+      async firmar(bloque: BloquePendiente): Promise<void> {
+        const c = await conClave()
+        await pedir(`custodio/bloques/${bloque.numero}/aval`, d.ficha, await c.avalar(await bajar(bloque)))
+      },
+      /** Paso 2: comprueba las firmas de los demás y entrega su parte. Devuelve si con ella el bloque quedó abierto. */
       async abrir(bloque: BloquePendiente): Promise<boolean> {
         const c = await conClave()
-        const { votos } = (await pedir(`custodio/bloques/${bloque.numero}`, d.ficha)) as { votos: Voto[] }
-        if (votos.length !== bloque.cantidad) throw new Error('El servidor entregó una cantidad de votos distinta a la anunciada')
-        const r = await pedir(`custodio/bloques/${bloque.numero}`, d.ficha, await c.abrir(votos))
-        return r.abierto
+        const estado = (await estadoDeBloques()).find((b) => b.numero === bloque.numero)
+        const parte = await c.abrir((await bajar(bloque)).map((v) => v.voto), estado?.avales ?? [])
+        return (await pedir(`custodio/bloques/${bloque.numero}`, d.ficha, parte)).abierto
       },
       async tablas(): Promise<PlanPendiente | null> {
-        return (await pedir('custodio/tablas', d.ficha)).plan
+        const { plan } = (await pedir('custodio/tablas', d.ficha)) as { plan: { bloques: number[]; tablas: Tabla[]; avales: Aval[] } | null }
+        if (!plan) return null
+        const paso = !firmado(plan.avales) ? 'firmar' : listo(plan.avales) ? 'abrir' : 'esperar'
+        return { bloques: plan.bloques, tablas: plan.tablas, paso, faltan: sinFirmar(plan.avales) }
       },
-      /** Baja todos los votos, revisa que las tablas no aíslen a nadie y entrega las partes. Acepta un solo plan. */
-      async abrirTablas(plan: PlanPendiente): Promise<boolean> {
+      /** Baja todos los votos, revisa que las tablas no aíslen a nadie y las firma. Acepta un solo plan. */
+      async firmarTablas({ bloques, tablas }: PlanPendiente): Promise<void> {
         const c = await conClave()
-        const bloques: Voto[][] = []
-        for (const n of plan.bloques) bloques.push((await pedir(`custodio/bloques/${n}`, d.ficha)).votos)
-        return (await pedir('custodio/tablas', d.ficha, { partes: await c.abrirTablas({ bloques, tablas: plan.tablas }) })).publicado
+        await pedir('custodio/tablas/aval', d.ficha, await c.avalarTablas({ bloques: await bajarTodos(bloques), tablas }))
+      },
+      async abrirTablas({ bloques, tablas }: PlanPendiente): Promise<boolean> {
+        const c = await conClave()
+        const { plan } = (await pedir('custodio/tablas', d.ficha)) as { plan: { avales: Aval[] } | null }
+        const votos = (await bajarTodos(bloques)).map((b) => b.map((v) => v.voto))
+        return (await pedir('custodio/tablas', d.ficha, { partes: await c.abrirTablas({ bloques: votos, tablas }, plan?.avales ?? []) })).publicado
       },
       cerrar,
     }
@@ -256,16 +292,19 @@ export async function abrirHerramienta(archivo: string, pedirPropio?: Pedir) {
   }
 }
 
+/** Un corte pasajero: conviene reintentar. */
+export class SinConexion extends Error {}
+
 export const porHttp = (servidor: string): Pedir => async (ruta, ficha, cuerpo) => {
   const r = await fetch(new URL(`/api/votacion/${ruta}`, servidor), {
     headers: { ...(ficha && { authorization: `Bearer ${ficha}` }), ...(cuerpo && { 'content-type': 'application/json' }) },
     ...(cuerpo && { method: 'POST', body: JSON.stringify(cuerpo) }),
     signal: AbortSignal.timeout(120_000),
   }).catch(() => {
-    throw new Error(`No se pudo conectar con ${servidor}`)
+    throw new SinConexion(`No se pudo conectar con ${servidor}`)
   })
   const datos = await r.json().catch(() => {
-    throw new Error(`${servidor} no está funcionando bien en este momento. Probá de nuevo en unos minutos: no se pierde nada`)
+    throw new SinConexion(`${servidor} no está funcionando bien en este momento. Probá de nuevo en unos minutos: no se pierde nada`)
   })
   if (!r.ok) throw new Error(datos.mensaje ?? `Error ${r.status}`)
   return datos

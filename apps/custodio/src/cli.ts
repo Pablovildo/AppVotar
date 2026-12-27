@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { codigoCorto } from './ceremonia.ts'
-import { abrirHerramienta, leerEnlace, porHttp, sumarse } from './herramienta.ts'
+import { abrirHerramienta, leerEnlace, porHttp, SinConexion, sumarse } from './herramienta.ts'
 
 const COMANDO = process.argv[1]?.endsWith('custodio.mjs') ? 'node custodio.mjs' : 'npm run custodio --'
 const args = process.argv.slice(2)
@@ -40,7 +40,8 @@ try {
       aceptar: (c, nombre) => {
         console.log(`\n${nombre}, te invitan a custodiar los resultados de:\n\n  ${c.titulo}\n  Organiza: ${c.organizador}`)
         for (const p of c.preguntas) console.log(`  - ${p.texto} ${p.opciones.join(' / ')}`)
-        console.log(`  Abre: ${fecha(c.abre)}\n  Cierra: ${fecha(c.cierra)}\n  Custodios: ${c.nombresCustodios.join(', ')}. Hacen falta ${c.umbral}.`)
+        console.log(`  Abre: ${fecha(c.abre)}\n  Cierra: ${fecha(c.cierra)}\n  Custodios: ${c.nombresCustodios.join(', ')}. Hacen falta ${c.umbral} para abrir, y ${c.avales} firmas.`)
+        console.log(`  Código del servicio de identidad: ${codigoCorto(c.habilita)}`)
         const { edadMinima, lugares } = c.requisitos
         console.log(`  Participan: desde ${edadMinima} años, ${lugares.map((l) => l.ciudad ? `${l.ciudad} (${l.provincia})` : l.provincia).join(', ') || 'de todo el país'}`)
         console.log(`  Bloques de ${c.tamanioBloque} votos o más`)
@@ -65,22 +66,64 @@ try {
       console.log(`Tu parte está al día. Falta ${que}: ${e.faltan.join(', ')}. Después volvé a ejecutar este comando con tu archivo.`)
     } else {
       console.log(`Clave lista. Huella de la consulta: ${codigoCorto(e.huella)}`)
-      const pendientes = await h.pendientes()
-      if (!pendientes.length) console.log('Por ahora no hay bloques para abrir.')
-      for (const b of pendientes) {
-        if (!(await confirma(`¿Abrir el total del bloque ${b.numero}, de ${b.cantidad} votos?`))) continue
-        console.log('Verificando los votos…')
-        console.log((await h.abrir(b)) ? 'Listo. El bloque quedó abierto.' : 'Listo. Faltan otros custodios.')
-      }
-      const plan = await h.tablas()
-      if (plan) {
-        console.log('\nLa consulta cerró. Estas son las tablas por grupo:')
-        for (const t of plan.tablas) console.log(`  ${t.dimension}: ${t.grupos.map((g) => `${g.nombre} (${g.votos.length})`).join(', ')}`)
-        console.log('Vas a poder abrir este conjunto de tablas y ningún otro.')
-        if (await confirma('¿Abrirlas?')) {
-          console.log('Verificando los votos y buscando si alguna combinación aísla a alguien…')
-          console.log((await h.abrirTablas(plan)) ? 'Listo. Las tablas ya son públicas.' : 'Listo. Faltan otros custodios.')
+      const rechazados = new Set<number>()
+      let sinTablas = false
+      /** Hace todo lo posible con lo que hay. Devuelve a quiénes hay que esperar. */
+      const avanzar = async (): Promise<string[]> => {
+        for (;;) {
+          let hizo = false
+          const p = await h.pendientes()
+          for (const b of p.abrir) {
+            console.log(`Bloque ${b.numero}: ya firmaron los que hacen falta. Entregando tu parte…`)
+            console.log((await h.abrir(b)) ? 'Listo. El bloque quedó abierto.' : 'Listo. Faltan las partes de otros custodios.')
+            hizo = true
+          }
+          for (const b of p.firmar.filter((x) => !rechazados.has(x.numero))) {
+            if (!(await confirma(`¿Firmar el bloque ${b.numero}, de ${b.cantidad} votos, y abrir su total cuando firmen los demás?`))) {
+              rechazados.add(b.numero)
+              continue
+            }
+            console.log('Verificando los votos…')
+            await h.firmar(b)
+            console.log('Firmado.')
+            hizo = true
+          }
+          const plan = sinTablas ? null : await h.tablas()
+          if (plan?.paso === 'firmar') {
+            console.log('\nLa consulta cerró. Estas son las tablas por grupo:')
+            for (const t of plan.tablas) console.log(`  ${t.dimension}: ${t.grupos.map((g) => `${g.nombre} (${g.votos.length})`).join(', ')}`)
+            console.log('Vas a poder abrir este conjunto de tablas y ningún otro.')
+            if (await confirma('¿Firmarlas, y abrirlas cuando firmen los demás?')) {
+              console.log('Verificando los votos y buscando si alguna combinación aísla a alguien…')
+              await h.firmarTablas(plan)
+              console.log('Firmadas.')
+              hizo = true
+            } else sinTablas = true
+          } else if (plan?.paso === 'abrir') {
+            console.log('Tablas: ya firmaron los que hacen falta. Entregando tu parte…')
+            console.log((await h.abrirTablas(plan)) ? 'Listo. Las tablas ya son públicas.' : 'Listo. Faltan las partes de otros custodios.')
+            hizo = true
+          }
+          if (!hizo) return [...new Set([...p.faltan, ...(plan?.paso === 'esperar' ? plan.faltan : [])])]
         }
+      }
+      let faltan = await avanzar()
+      if (!faltan.length) console.log('No tenés nada más para hacer por ahora.')
+      let avisado = ''
+      while (faltan.length) {
+        const quienes = faltan.join(', ')
+        if (quienes !== avisado) console.log(`\nTodavía no firmaron: ${quienes}. ${process.stdin.isTTY
+          ? 'Podés dejar esta ventana abierta: cuando firmen, tu parte se entrega sola. O cerrala y volvé más tarde.' : 'Volvé a ejecutar este comando más tarde.'}`)
+        avisado = quienes
+        if (!process.stdin.isTTY) break
+        await new Promise((sigue) => setTimeout(sigue, 10_000))
+        try {
+          faltan = await avanzar()
+        } catch (e) {
+          if (!(e instanceof SinConexion)) throw e
+          continue // Un corte pasajero no termina la espera.
+        }
+        if (!faltan.length) console.log('No tenés nada más para hacer por ahora.')
       }
     }
   } finally {

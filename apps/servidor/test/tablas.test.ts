@@ -1,4 +1,4 @@
-import { cifrarVoto, type Consulta, type Tabla } from '@appvotar/cripto'
+import type { Consulta, Tabla } from '@appvotar/cripto'
 import { abrirHerramienta } from '@appvotar/custodio'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { armarTablas, type Votante } from '../src/identidad/grupos.ts'
@@ -53,7 +53,7 @@ describe('de punta a punta', () => {
     for (const [i, v] of (await t.crearVotantes(consulta, 160)).entries()) {
       const opcion = consulta.config.preguntas[0]!.opciones[i % 4]!
       votos.push({ seudonimo: v.seudonimo, opcion })
-      expect(await guardarVoto(t.bdV, consulta, v.seudonimo, await cifrarVoto(consulta, v.seudonimo, { destino: opcion }))).toBe(true)
+      expect(await guardarVoto(t.bdV, consulta, v.seudonimo, await t.emitir(consulta, v.seudonimo, { destino: opcion }))).toBe(true)
     }
   }, 60_000)
   afterAll(() => t.cerrar())
@@ -70,6 +70,10 @@ describe('de punta a punta', () => {
     await Promise.all([prepararPlanes(t.bdV, pedirGrupos, 0.2), prepararPlanes(t.bdV, pedirGrupos, 0.2)])
     const plan = (await conCustodio(1, (h) => h.tablas()))!
     expect(plan.tablas.length).toBeGreaterThan(0)
+    await t.firmarTodo(undefined, [1, 2])
+    await expect(conCustodio(1, (h) => h.abrirTablas(plan))).rejects.toThrow('hay 2 válidas de 3')
+    expect(await conCustodio(1, (h) => h.tablas())).toMatchObject({ paso: 'esperar', faltan: ['ONG de Prueba'] })
+    await t.firmarTodo()
     // Las partes de un custodio no sirven con la credencial de otro, ni incompletas.
     let partes: unknown[] = []
     const espia = await abrirHerramienta(t.archivoCustodio(consulta.config.id, 1), async (ruta, ficha, cuerpo) => {
@@ -109,7 +113,7 @@ describe('casos que no se publican', () => {
   beforeAll(async () => {
     t = await preparar(undefined, { desagregacion: { dimensiones: ['sexo', 'edad'], minimo: 50 } })
     for (let i = 0; i < 100; i++) await guardarVoto(t.bdV, t.consulta, `s${String(i).padStart(3, '0')}`,
-      await cifrarVoto(t.consulta, `s${String(i).padStart(3, '0')}`, { destino: i < 50 ? 'Una plaza' : i % 2 ? 'Una plaza' : 'Voto en blanco' }))
+      await t.emitir(t.consulta, `s${String(i).padStart(3, '0')}`, { destino: i < 50 ? 'Una plaza' : i % 2 ? 'Una plaza' : 'Voto en blanco' }))
     await cerrarConsulta(t.bdV, t.consulta)
     // Los bloques se arman al azar: acá se fijan para armar el caso.
     await t.bdV.consultar(`UPDATE votos SET bloque = CASE WHEN seudonimo < 's050' THEN 1 ELSE 2 END`)
@@ -139,6 +143,7 @@ describe('casos que no se publican', () => {
     // "edad" cambia de lugar a un votante de cada bloque: restando se los aísla. "sexo" coincide con los bloques.
     await prepararPlanes(t.bdV, async () => [tabla('sexo', (i) => i < 50), tabla('edad', (i) => (i < 49 || i === 50))], 0.2)
     expect(await leerGrupos(t.bdV, t.consulta)).toMatchObject({ omitidas: ['edad'], tablas: null })
+    await t.firmarTodo()
     for (const n of [1, 3]) {
       const h = await abrirHerramienta(t.archivoCustodio(t.consulta.config.id, n), t.pedir)
       await h.abrirTablas((await h.tablas())!)

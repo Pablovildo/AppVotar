@@ -1,11 +1,11 @@
 // Resultados por grupo, después del cierre. Ver docs/desagregacion.md.
 import {
-  combinarPartesDeApertura, DIMENSIONES, PlanInseguro, revisarPlan, sumarTablas, verificarParte,
-  type Consulta, type Dimension, type ParteApertura, type Tabla, type Voto,
+  combinarPartesDeApertura, DIMENSIONES, planDe, PlanInseguro, revisarPlan, sumarTablas, verificarParte,
+  type Aval, type Consulta, type Dimension, type ParteApertura, type Tabla, type Voto,
 } from '@appvotar/cripto'
 import type { Bd } from '../bd.ts'
 import { Aviso } from '../http.ts'
-import { cerrarVencidas } from './escrutinio.ts'
+import { cerrarVencidas, guardarAval, leerAvales, TABLAS } from './escrutinio.ts'
 
 /** Lo responde el servicio de identidad, con los grupos chicos ya unidos. */
 export type PedirGrupos = (consulta: Consulta, seudonimos: string[]) => Promise<Tabla[]>
@@ -91,14 +91,28 @@ export async function avanzarCierres(bd: Bd, pedirGrupos: PedirGrupos): Promise<
 }
 
 /** El plan que espera a este custodio, si hay. Los votos se piden después, bloque por bloque. */
-export async function planParaCustodio(bd: Bd, consulta: Consulta, custodio: number): Promise<{ bloques: number[]; tablas: Tabla[] } | null> {
+export async function planParaCustodio(bd: Bd, consulta: Consulta, custodio: number): Promise<{ bloques: number[]; tablas: Tabla[]; avales: Aval[] } | null> {
   const { id } = consulta.config
   const [p] = await bd.consultar(
     `SELECT tablas FROM planes WHERE consulta_id = $1 AND resultado IS NULL
        AND NOT EXISTS (SELECT 1 FROM partes_plan WHERE consulta_id = $1 AND custodio = $2)`, [id, custodio])
   if (!p) return null
   const bloques = await bd.consultar('SELECT numero FROM bloques WHERE consulta_id = $1 ORDER BY numero', [id])
-  return { bloques: bloques.map((b) => b.numero), tablas: p.tablas }
+  return { bloques: bloques.map((b) => b.numero), tablas: p.tablas, avales: await leerAvales(bd, id, TABLAS) }
+}
+
+export async function recibirAvalDelPlan(bd: Bd, consulta: Consulta, aval: Aval): Promise<void> {
+  const { id } = consulta.config
+  const [plan] = await bd.consultar('SELECT tablas FROM planes WHERE consulta_id = $1', [id])
+  if (!plan) throw new Aviso(404, 'Todavía no hay tablas para abrir.')
+  if (!plan.tablas) return // Ya se publicaron o vencieron.
+  const bloques = new Map<number, Voto[]>()
+  for (const f of await bd.consultar('SELECT bloque, voto FROM votos WHERE consulta_id = $1 AND bloque IS NOT NULL', [id])) {
+    const lista = bloques.get(f.bloque)
+    if (lista) lista.push(f.voto)
+    else bloques.set(f.bloque, [f.voto])
+  }
+  await guardarAval(bd, consulta, TABLAS, 'tablas', planDe([...bloques.values()], plan.tablas), aval)
 }
 
 /** Guarda las partes de un custodio. Con las suficientes publica todas las tablas juntas. */
@@ -121,6 +135,7 @@ export async function recibirPartesDelPlan(bd: Bd, consulta: Consulta, custodio:
       [id, custodio, JSON.stringify(partes)])
     const todas = (await q.consultar('SELECT partes FROM partes_plan WHERE consulta_id = $1 ORDER BY custodio', [id])).map((f) => f.partes as ParteApertura[])
     if (todas.length < umbral) return false
+    if ((await leerAvales(q, id, TABLAS)).length < consulta.config.avales) throw new Aviso(409, 'Faltan firmas de otros custodios.')
     const sumas = await Promise.all(conjuntos.map((c, i) => combinarPartesDeApertura(consulta, c, todas.map((t) => t[i]!))))
     let n = 0
     const resultado: TablaPublicada[] = tablas.map((t) => {

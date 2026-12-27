@@ -6,7 +6,7 @@ import type { Bd } from './bd.ts'
 import { guardarBorrador, pedirClaves, publicar, type Invitacion } from './votacion/consultas.ts'
 
 const DIA = 24 * 3600_000
-export const configDemo = (n = 1): ConfigConsulta => ({
+export const configDemo = (habilita: string, n = 1): ConfigConsulta => ({
   id: n === 1 ? 'terreno-estacion' : `terreno-estacion-${n}`,
   titulo: `¿Qué hacemos con el terreno de la estación?${n === 1 ? '' : ` (ronda ${n})`}`,
   descripcion: 'El terreno está vacío hace diez años. Queremos saber qué preferís antes de armar el proyecto.',
@@ -25,6 +25,8 @@ export const configDemo = (n = 1): ConfigConsulta => ({
   custodios: 3,
   nombresCustodios: ['Escribana Ejemplo', 'Universidad Ficticia', 'ONG de Prueba'],
   umbral: 2,
+  avales: 3,
+  habilita,
 })
 
 /** Pasa por la misma puerta que un custodio real, sin salir del proceso. */

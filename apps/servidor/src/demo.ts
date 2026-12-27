@@ -9,12 +9,13 @@ import { crearAlta, prepararAdmin } from './admin/servicio.ts'
 import { configDemo, crearConsultaSimulada } from './consulta-demo.ts'
 import { fabricaDeVotantes } from './identidad/votantes-demo.ts'
 import { Simulador } from './identidad/verificador.ts'
+import { clavePublicaHex } from './permisos.ts'
 import { leerSecretos } from './secretos.ts'
 
 if (process.env.NODE_ENV === 'production') throw new Error('La demo no debe usarse en producción')
 
 const raiz = fileURLToPath(new URL('../../../', import.meta.url))
-const datos = process.env.DATOS ?? join(raiz, 'datos/entrega-5')
+const datos = process.env.DATOS ?? join(raiz, 'datos/entrega-6')
 const web = join(raiz, 'apps/web/dist')
 const guardar = (ruta: string, valor: unknown) => writeFileSync(ruta, JSON.stringify(valor), { mode: 0o600, flag: 'wx' })
 mkdirSync(join(datos, 'custodios'), { recursive: true, mode: 0o700 })
@@ -48,7 +49,7 @@ const apartar = (consulta: string) => {
 }
 async function nuevaConsulta() {
   const [{ n }] = await bdVotacion.consultar(`SELECT count(*)::int AS n FROM consultas WHERE id LIKE 'terreno-estacion%'`) as [{ n: number }]
-  const config = configDemo(n + 1)
+  const config = configDemo(clavePublicaHex(claveFirma), n + 1)
   apartar(config.id)
   await crearConsultaSimulada(bdVotacion, app, config, archivoCustodio, local)
 }
@@ -72,7 +73,7 @@ const app = await crearApp({
       guardar(archivoInvitaciones(consulta), invitaciones)
     },
   },
-  panel: { bd: bdVotacion, archivoCustodio, archivoInvitaciones, nuevaConsulta, servidor: local, crearVotantes: fabricaDeVotantes(bdIdentidad, claveSeudonimos) },
+  panel: { bd: bdVotacion, archivoCustodio, archivoInvitaciones, nuevaConsulta, servidor: local, crearVotantes: fabricaDeVotantes(bdIdentidad, claveSeudonimos, claveFirma) },
   web,
 })
 for (const s of ['SIGINT', 'SIGTERM'] as const)

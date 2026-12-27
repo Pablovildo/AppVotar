@@ -28,13 +28,13 @@ Después del cierre, y solo si la consulta lo habilitó antes de publicarse, hay
 1. **Antes de votar,** la persona ve qué datos se van a usar para las tablas.
 2. **Al cerrar,** el servicio de votación le pide los grupos al de identidad. Identidad agrupa los chicos y entrega solo el grupo final. Quien vive en un pueblo figura como "Resto de Salta", no con su ciudad.
 3. **Se arma un único plan** con todas las tablas juntas.
-4. **Cada custodio revisa el plan en su equipo** antes de abrir la primera suma:
+4. **Cada custodio revisa el plan en su equipo** antes de firmarlo:
    - cada voto está una vez en cada tabla, y son los mismos votos de los bloques;
    - ningún grupo está por debajo del mínimo;
    - ninguna combinación de dos tablas, incluidos los bloques ya publicados, aísla a menos personas que el mínimo;
    - una búsqueda sobre todas las tablas juntas tampoco encuentra una combinación así.
 5. **Cada custodio acepta un solo plan por consulta,** y lo anota en disco. Rechaza cualquier otro, aunque sea seguro por separado.
-6. Los custodios abren las sumas y se publican todas las tablas juntas. En ese momento el servicio de votación borra qué voto estaba en cada grupo.
+6. Cuando suficientes custodios firmaron el mismo plan, abren las sumas y se publican todas las tablas juntas. En ese momento el servicio de votación borra qué voto estaba en cada grupo.
 
 Identidad responde por una sola lista de votantes en cada consulta, para que nadie averigüe datos de personas preguntando de a poco.
 
@@ -55,7 +55,7 @@ Se simularon 16 votaciones de 120, 300, 1.000 y 3.000 personas, con mínimo de 5
 | 1.000 | 4 | 5 o 6 | 7 a 9 |
 | 3.000 | 4 | 16 o 17 | 27 o 28 |
 
-La versión programada se midió aparte con 14 casos de 300 a 20.000 votos: todos pasaron la revisión, en menos de 6 segundos. Además hay que verificar cada voto que el custodio no haya abierto antes, a cerca de 1 milésimo de segundo por voto en un equipo de 4 núcleos.
+La versión programada se midió aparte con 14 casos de 300 a 20.000 votos: todos pasaron la revisión, en menos de 6 segundos. Además hay que verificar cada voto que el custodio no haya firmado antes, a cerca de 1 milésimo de segundo por voto en un equipo de 4 núcleos.
 
 La distribución de personas es inventada: sirve para probar la regla, no para predecir una consulta real.
 

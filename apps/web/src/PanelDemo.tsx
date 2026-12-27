@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react'
-import { api, type Panel } from './api.ts'
+import { api, type HizoCustodio, type Panel } from './api.ts'
 import { Boton, Error_, Pantalla, useAccion } from './ui.tsx'
 
 const ESTADO: Record<string, string> = {
   claves: 'Esperando claves', programada: 'Programada', abierta: 'Abierta', cerrando: 'Cerrando', cerrada: 'Cerrada', cancelada: 'Cancelada',
+}
+
+const contar = (quien: string, r: HizoCustodio) => {
+  switch (r.hizo) {
+    case 'firmo-bloques': return `${quien} revisó y firmó ${r.cuantos === 1 ? '1 bloque' : `${r.cuantos} bloques`}.`
+    case 'abrio-bloque': return `${quien} abrió su parte del bloque ${r.bloque}. ${r.publicado ? 'El bloque quedó abierto.' : 'Falta otro custodio.'}`
+    case 'firmo-tablas': return `${quien} revisó y firmó las tablas.`
+    case 'abrio-tablas': return `${quien} abrió las tablas. ${r.publicado ? 'Ya son públicas.' : 'Falta otro custodio.'}`
+  }
 }
 
 /** Solo existe en la demo: permite que una persona haga de votantes y custodios. */
@@ -69,25 +78,20 @@ export function PanelDemo({ volver, verResultados }: { volver: () => void; verRe
       </section>}
       {p && (p.fase === 'abierta' || p.fase === 'cerrada') && <section>
         <h2>Hacer de custodio</h2>
-        <p>Hacen falta {p.umbral} de {p.custodios.length} para publicar cada bloque.</p>
+        <p>Primero {p.avales} de {p.custodios.length} firman que vieron los mismos votos. Después, con {p.umbral} se abre el total.</p>
         <ul className="custodios">
-          {p.custodios.map((c) => (
-            <li key={c.numero}>
-              <span>{c.nombre}</span>
-              {!c.simulado ? <span className="ayuda">Usa su propia herramienta</span>
-                : c.pendientes
-                  ? accion(`Abrir un bloque (${c.pendientes})`, async () => {
-                      const r = await api.panelCustodio(p.id, c.numero)
-                      return `${c.nombre} abrió su parte del bloque ${r.bloque}. ${r.publicado ? 'El bloque quedó abierto.' : 'Falta otro custodio.'}`
-                    })
-                  : c.tablas
-                    ? accion('Abrir las tablas por grupo', async () => {
-                      const r = await api.panelCustodio(p.id, c.numero)
-                      return `${c.nombre} revisó y abrió las tablas. ${r.publicado ? 'Ya son públicas.' : 'Falta otro custodio.'}`
-                    })
-                  : <span className="ayuda">Sin bloques pendientes</span>}
-            </li>
-          ))}
+          {p.custodios.map((c) => {
+            const queHace = c.firmar ? `Firmar bloques (${c.firmar})` : c.abrir ? `Abrir un bloque (${c.abrir})`
+              : c.tablas === 'firmar' ? 'Firmar las tablas por grupo' : c.tablas === 'abrir' ? 'Abrir las tablas por grupo' : ''
+            return (
+              <li key={c.numero}>
+                <span>{c.nombre}</span>
+                {!c.simulado ? <span className="ayuda">Usa su propia herramienta</span>
+                  : queHace ? accion(queHace, async () => contar(c.nombre, await api.panelCustodio(p.id, c.numero)))
+                    : <span className="ayuda">Nada pendiente</span>}
+              </li>
+            )
+          })}
         </ul>
       </section>}
       {p?.fase === 'abierta' && <section>

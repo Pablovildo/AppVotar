@@ -12,7 +12,7 @@ afterAll(() => t.cerrar())
 
 let serie = 0
 const invitar = async () => {
-  const config = { ...configDemo(), id: `c${++serie}` }
+  const config = { ...configDemo('ab'.repeat(32)), id: `c${++serie}` }
   const invitaciones = await t.bdV.transaccion(async (q) => {
     await guardarBorrador(q, config)
     return pedirClaves(q, config.id)
@@ -48,7 +48,7 @@ it('genera la clave paso a paso, con el mismo código para todos', async () => {
   expect(codigos).toHaveLength(3) // cada uno compara una sola vez
   // Volver a mirar antes de la publicación no es un error.
   const h = await abrirHerramienta(c.archivo(1), t.pedir)
-  expect(await h.pendientes()).toEqual([])
+  expect(await h.pendientes()).toEqual({ firmar: [], abrir: [], faltan: [] })
   expect(await h.tablas()).toBeNull()
   h.cerrar()
   const consulta = await c.publicar()
@@ -60,7 +60,7 @@ it('el servidor nunca recibe una parte de la clave sin cifrar', async () => {
   for (const n of [1, 2, 3]) await c.unirse(n)
   const secretos = [1, 2, 3].flatMap((n) => {
     const d = JSON.parse(readFileSync(c.archivo(n), 'utf8'))
-    return [d.ficha, d.transporte.privada, ...d.partes.map((p: { valor: string }) => p.valor)] as string[]
+    return [d.ficha, d.claveFirma, d.transporte.privada, ...d.partes.map((p: { valor: string }) => p.valor)] as string[]
   })
   for (const n of [1, 2, 3, 1, 2]) await c.avanzar(n)
   const [fila] = await t.bdV.consultar('SELECT json_agg(custodios)::text AS todo FROM custodios WHERE consulta_id = $1', [c.id])

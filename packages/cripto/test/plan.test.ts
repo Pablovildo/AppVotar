@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buscarAislados, combinarPartesDeApertura, Custodio, menorDiferencia, revisarPlan, sumarTablas, type Tabla } from '../src/index.ts'
+import { buscarAislados, combinarPartesDeApertura, menorDiferencia, revisarPlan, sumarTablas, type Tabla } from '../src/index.ts'
 import { config, eleccion, memoriaVacia, prepararVotos } from './ayuda.ts'
 
 const de = (n: number, f: (i: number) => number) => Int32Array.from({ length: n }, (_, i) => f(i))
@@ -60,14 +60,19 @@ describe('revisión del plan', () => {
 })
 
 describe('el custodio con las tablas', async () => {
-  const { consulta, partesPara, votos } = await prepararVotos(110)
-  const bloques = [votos.slice(0, 50), votos.slice(50)]
+  const { consulta, crear, votos, firmados } = await prepararVotos(110)
+  const bloques = [firmados.slice(0, 50), firmados.slice(50)]
+  const sinFirma = { bloques: [votos.slice(0, 50), votos.slice(50)] }
   const grupo = (r: number) => votos.map((v) => v.id).filter((_, i) => i % 2 === r)
   const plan = { bloques, tablas: [tabla('sexo', grupo(0), grupo(1))] }
-  const nuevo = (n: number, memoria = memoriaVacia()) => Custodio.crear(n, consulta, partesPara(n), memoria)
 
   it('abre los grupos y los totales son correctos', async () => {
-    const partes = await Promise.all([1, 3].map(async (n) => (await nuevo(n)).abrirTablas(plan, 0.2)))
+    const cs = await Promise.all([1, 2, 3].map((n) => crear(n)))
+    const avales = await Promise.all(cs.map((c) => c.avalarTablas(plan, 0.2)))
+    const abiertas = { ...sinFirma, tablas: plan.tablas }
+    await expect(cs[0]!.abrirTablas(abiertas, avales.slice(1))).rejects.toThrow('Faltan firmas')
+    await expect(cs[0]!.abrirTablas({ ...sinFirma, tablas: [tabla('edad', grupo(0), grupo(1))] }, avales)).rejects.toThrow('no es el que se firmó')
+    const partes = await Promise.all([cs[0]!, cs[2]!].map((c) => c.abrirTablas(abiertas, avales)))
     const conjuntos = await sumarTablas(consulta, votos, plan.tablas)
     const r = await Promise.all(conjuntos.map((c, i) => combinarPartesDeApertura(consulta, c, partes.map((p) => p[i]!))))
     const plaza = (resto: number) => votos.filter((_, i) => i % 2 === resto && eleccion(i).p1 === 'Plaza').length
@@ -76,25 +81,25 @@ describe('el custodio con las tablas', async () => {
 
   it('acepta un solo plan, también después de reiniciarse, y luego solo los bloques de ese plan', async () => {
     const memoria = memoriaVacia()
-    const c = await nuevo(1, memoria)
-    await c.abrir(bloques[0]!)
-    await c.abrirTablas(plan, 0.2)
-    await expect(c.abrirTablas(plan, 0.2)).resolves.toHaveLength(2) // reintentar es seguro
+    const c = await crear(1, memoria)
+    await c.avalar(bloques[0]!)
+    await c.avalarTablas(plan, 0.2)
+    await expect(c.avalarTablas(plan, 0.2)).resolves.toBeDefined() // reintentar es seguro
     const otro = { bloques, tablas: [tabla('edad', grupo(0), grupo(1))] }
-    const despues = await nuevo(1, memoria)
-    await expect(despues.abrirTablas(otro, 0.2)).rejects.toThrow('otro plan')
-    await expect(despues.abrir(votos.slice(50, 100))).rejects.toThrow('ya se contó')
-    await expect(despues.abrir(bloques[1]!)).resolves.toBeDefined()
+    const despues = await crear(1, memoria)
+    await expect(despues.avalarTablas(otro, 0.2)).rejects.toThrow('otro plan')
+    await expect(despues.avalar(firmados.slice(50, 100))).rejects.toThrow('ya se contó')
+    await expect(despues.avalar(bloques[1]!)).resolves.toBeDefined()
   }, 60_000)
 
   it('rechaza un plan que miente sobre los bloques abiertos, y sigue sirviendo para el verdadero', async () => {
-    const c = await nuevo(2)
-    await c.abrir(bloques[0]!)
-    await expect(c.abrirTablas({ ...plan, bloques: [votos.slice(0, 51), votos.slice(51)] }, 0.2)).rejects.toThrow('no coincide')
-    await expect(c.abrirTablas({ ...plan, bloques: [bloques[1]!] }, 0.2)).rejects.toThrow('no coincide')
+    const c = await crear(2)
+    await c.avalar(bloques[0]!)
+    await expect(c.avalarTablas({ ...plan, bloques: [firmados.slice(0, 51), firmados.slice(51)] }, 0.2)).rejects.toThrow('no coincide')
+    await expect(c.avalarTablas({ ...plan, bloques: [bloques[1]!] }, 0.2)).rejects.toThrow('no coincide')
     const falso = structuredClone(plan) as any
-    falso.bloques[1][0].respuestas[0].opciones.reverse()
-    await expect(c.abrirTablas(falso, 0.2)).rejects.toThrow('inválido')
-    await expect(c.abrirTablas(plan, 0.2)).resolves.toHaveLength(2)
+    falso.bloques[1][0].voto.respuestas[0].opciones.reverse()
+    await expect(c.avalarTablas(falso, 0.2)).rejects.toThrow('habilitación')
+    await expect(c.avalarTablas(plan, 0.2)).resolves.toBeDefined()
   }, 60_000)
 })

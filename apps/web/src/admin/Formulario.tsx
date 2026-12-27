@@ -1,4 +1,4 @@
-import { DIMENSIONES, EN_BLANCO, MAXIMO_GRUPOS, PISO_EDAD, PISO_VOTOS, toleranciaDeCustodios } from '@appvotar/cripto'
+import { avalesRecomendados, DIMENSIONES, EN_BLANCO, MAXIMO_GRUPOS, PISO_EDAD, PISO_VOTOS, toleranciaDeCustodios } from '@appvotar/cripto'
 import { useState, type FormEvent } from 'react'
 import { DIMENSION } from '../textos.ts'
 import { Boton, Campo, Error_, Pantalla, useAccion } from '../ui.tsx'
@@ -23,12 +23,12 @@ const inicial = (d?: Detalle): Datos => {
       titulo: '', descripcion: '', organizador: '', preguntas: [{ texto: '', opciones: ['', ''] }], ordenAleatorio: false,
       abre: abre.toISOString(), cierra: new Date(abre.getTime() + 14 * DIA).toISOString(),
       requisitos: { edadMinima: 18, lugares: [] }, tamanioBloque: PISO_VOTOS,
-      desagregacion: { dimensiones: [], minimo: PISO_VOTOS }, nombresCustodios: ['', '', ''], umbral: 2,
+      desagregacion: { dimensiones: [], minimo: PISO_VOTOS }, nombresCustodios: ['', '', '', '', ''], umbral: 3, avales: 4,
     }
   }
-  const { titulo, descripcion, organizador, preguntas, ordenAleatorio, abre, cierra, requisitos, tamanioBloque, desagregacion, nombresCustodios, umbral } = d.config
+  const { titulo, descripcion, organizador, preguntas, ordenAleatorio, abre, cierra, requisitos, tamanioBloque, desagregacion, nombresCustodios, umbral, avales } = d.config
   return {
-    titulo, descripcion, organizador, ordenAleatorio, abre, cierra, requisitos, tamanioBloque, umbral,
+    titulo, descripcion, organizador, ordenAleatorio, abre, cierra, requisitos, tamanioBloque, umbral, avales,
     desagregacion: { ...desagregacion, dimensiones: [...desagregacion.dimensiones] }, nombresCustodios: [...nombresCustodios],
     preguntas: preguntas.map((p) => ({ texto: p.texto, opciones: p.opciones.filter((o) => o !== EN_BLANCO) })),
   }
@@ -44,10 +44,17 @@ export function Formulario({ detalle, volver, listo }: { detalle?: Detalle | und
   const { lugares } = f.requisitos
   const ponerPregunta = (i: number, c: Partial<Datos['preguntas'][number]>) => poner({ preguntas: cambiar(f.preguntas, i, { ...f.preguntas[i]!, ...c }) })
   const ponerCustodios = (nombresCustodios: string[]) => {
-    const minimo = Math.floor(nombresCustodios.length / 2) + 1
-    poner({ nombresCustodios, umbral: Math.min(Math.max(f.umbral, minimo), nombresCustodios.length) })
+    const n = nombresCustodios.length
+    const minimo = Math.floor(n / 2) + 1
+    if (n === f.nombresCustodios.length) return poner({ nombresCustodios })
+    // Al cambiar la cantidad se vuelve a lo recomendado.
+    poner({ nombresCustodios, umbral: minimo, avales: avalesRecomendados(n, minimo) })
   }
   const minimo = Math.floor(f.nombresCustodios.length / 2) + 1
+  const cuantos = f.nombresCustodios.length
+  const resiste = toleranciaDeCustodios(cuantos, f.umbral, f.avales)
+  const sobran = cuantos - f.avales
+  const opciones = (desde: number) => Array.from({ length: cuantos - desde + 1 }, (_, i) => desde + i).map((n) => <option key={n} value={n}>{n} de {cuantos}</option>)
   const agregar = (texto: string, f_: () => void) => <button type="button" className="secundario chico" onClick={f_}>{texto}</button>
   const sacar = (que: string, f_: () => void, texto = 'Quitar') => <button type="button" className="enlace" aria-label={`Quitar ${que}`} onClick={f_}>{texto}</button>
 
@@ -144,14 +151,22 @@ export function Formulario({ detalle, volver, listo }: { detalle?: Detalle | und
         {f.nombresCustodios.length < 9 && agregar('Agregar custodio', () => ponerCustodios([...f.nombresCustodios, '']))}
         <div className="campo">
           <label htmlFor="umbral">Cuántos hacen falta para abrir</label>
-          <p id="umbral-ayuda" className="ayuda">Más de la mitad. Si se pierden más claves de las que sobran, los resultados no se pueden recuperar. {(() => {
-            const n = toleranciaDeCustodios(f.nombresCustodios.length, f.umbral)
-            return n ? `Con esta combinación, el secreto resiste a ${n === 1 ? 'un custodio deshonesto' : `${n} custodios deshonestos`}, aunque se ${n === 1 ? 'alíe' : 'alíen'} con quien maneja el servidor.` : 'Con esta combinación, un solo custodio deshonesto aliado con quien maneja el servidor podría averiguar votos. Para una consulta real conviene 3 de 4.'
-          })()}</p>
-          <select id="umbral" aria-describedby="umbral-ayuda" value={f.umbral} onChange={(e) => poner({ umbral: Number(e.target.value) })}>
-            {Array.from({ length: f.nombresCustodios.length - minimo + 1 }, (_, i) => minimo + i).map((n) => <option key={n} value={n}>{n} de {f.nombresCustodios.length}</option>)}
-          </select>
+          <p id="umbral-ayuda" className="ayuda">Más de la mitad.</p>
+          <select id="umbral" aria-describedby="umbral-ayuda" value={f.umbral} onChange={(e) => {
+            const umbral = Number(e.target.value)
+            poner({ umbral, avales: avalesRecomendados(cuantos, umbral) })
+          }}>{opciones(minimo)}</select>
         </div>
+        <div className="campo">
+          <label htmlFor="avales">Cuántos tienen que firmar antes</label>
+          <p id="avales-ayuda" className="ayuda">Antes de abrir, cada custodio firma qué votos vio. Así se controlan entre sí.</p>
+          <select id="avales" aria-describedby="avales-ayuda" value={f.avales} onChange={(e) => poner({ avales: Number(e.target.value) })}>{opciones(f.umbral)}</select>
+        </div>
+        <p className="aviso">{resiste
+          ? `El secreto resiste a ${resiste === 1 ? 'un custodio deshonesto' : `${resiste} custodios deshonestos`}, aunque se ${resiste === 1 ? 'alíe' : 'alíen'} con quien maneja el servidor.`
+          : 'Un solo custodio deshonesto aliado con quien maneja el servidor podría averiguar votos.'} {sobran
+          ? `${sobran === 1 ? 'Puede faltar 1 custodio' : `Pueden faltar ${sobran} custodios`}. Si se pierden más claves, los resultados no se recuperan.`
+          : 'No puede faltar ninguno: si uno pierde su clave, los resultados no se recuperan.'}{resiste < 2 || !sobran ? ' Para una consulta real conviene 5 custodios, 3 para abrir y 4 firmas.' : ''}</p>
         <Error_>{error}</Error_>
         <Boton ocupado={ocupado}>Guardar borrador</Boton>
       </form>

@@ -20,7 +20,7 @@ export async function buscarComprobante(c: Comprobantes, codigo: string): Promis
     await verificarBloque(c.consulta, prueba).catch(() => {
       throw new Error('La prueba publicada no corresponde a estos votos. Guardá tu comprobante y avisá a los custodios.')
     })
-    return { t: 'comprobado', custodios: prueba.partes.map((p) => c.consulta.config.nombresCustodios[p.custodio - 1]!) }
+    return { t: 'comprobado', custodios: prueba.avales.map((p) => c.consulta.config.nombresCustodios[p.custodio - 1]!) }
   }
   return { t: esta(c.contados) ? 'contado' : esta(c.pendientes) ? 'registrado' : 'no-figura' }
 }

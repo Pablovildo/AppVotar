@@ -32,7 +32,7 @@ No pudimos abrir los sitios oficiales desde el entorno de trabajo. Leímos extra
 Sirve para encontrar problemas de uso antes de gastar en contratos.
 
 - **Primero, 5 a 8 personas** de distintas edades votan desde su celular mientras alguien mira sin ayudar. Se corrige lo que falle.
-- **Después, 120 personas** votan durante unos días, con 3 custodios reales en computadoras distintas.
+- **Después, 120 personas** votan durante unos días, con 5 custodios reales en computadoras distintas.
 - Cada persona recibe un DNI de prueba. No se pide DNI, foto ni email reales.
 - Se instala con la [guía del ensayo](ensayo.md): acceso por invitación y sin el panel que simula custodios.
 
@@ -87,11 +87,11 @@ Hacen falta dos trabajos distintos: una revisión de la criptografía y una prue
 
 ### Lo que encontró la revisión independiente
 
-Antes del ensayo, una revisión hecha desde cero encontró 21 puntos. Los que se podían resolver ya están corregidos. Estos tres necesitan diseño y tienen que estar **antes del piloto**:
+Antes del ensayo, una revisión hecha desde cero encontró 21 puntos. Los que se podían resolver ya están corregidos. Quedaban tres puntos de diseño, que tienen que estar **antes del piloto**:
 
-1. **Custodios que se controlan entre sí.** Cada uno firma qué votos aceptó y los demás lo revisan antes de entregar su parte. Mientras tanto, usar **4 custodios con umbral de 3**.
-2. **Votantes habilitados por un servicio independiente**, con un registro público que permita detectar votos fabricados.
-3. **Página publicada por alguien distinto de quien opera la votación**, con la huella de cada versión a la vista.
+1. **Custodios que se controlan entre sí (hecho).** Cada uno firma qué votos vio, y nadie entrega su parte sin las firmas de los demás sobre los mismos votos. Recomendamos **5 custodios, 3 para abrir y 4 firmas**.
+2. **Votantes habilitados por un servicio independiente (a medias).** Cada voto lleva una firma de identidad y otra del dispositivo de quien vota. Los custodios rechazan el voto que no las tenga, así que quien opera solo la votación ya no puede fabricar votos. **Falta** que identidad funcione en otro servidor y en otras manos, y un registro público para controlarla a ella.
+3. **Página publicada por alguien distinto de quien opera la votación (pendiente)**, con la huella de cada versión a la vista.
 
 **Preguntas para la auditoría criptográfica**
 
@@ -101,8 +101,9 @@ Antes del ensayo, una revisión hecha desde cero encontró 21 puntos. Los que se
 4. ¿La revisión de las tablas por grupo deja pasar combinaciones que aíslen a alguien?
 5. ¿Quien controla el servidor puede agregar votos falsos sin que se note?
 6. ¿El verificador rápido acepta exactamente lo mismo que el de referencia? ¿Es seguro el armado propio de las pruebas al cifrar?
+7. ¿El control de firmas entre custodios se puede esquivar de alguna forma?
 
-Hoy la respuesta a la quinta es **sí**: el comprobante permite comprobar que tu voto se contó, pero no que todos los demás sean de personas reales. Es la debilidad más importante que conocemos, y también afecta el secreto: quien fabrica 49 votos de un bloque deduce el que falta. Se reduce separando los servicios en manos distintas y publicando un registro de votos que se pueda revisar.
+Hoy la respuesta a la quinta es **sí, si también controla el servicio de identidad**, como pasa mientras los dos comparten servidor. Quien opera solo la votación ya no puede. Es la debilidad más importante que conocemos, y también afecta el secreto: quien fabrica 49 votos de un bloque deduce el que falta. Se cierra poniendo identidad en otras manos y publicando un registro que se pueda revisar.
 
 ### Operación
 
@@ -119,7 +120,7 @@ Hoy la respuesta a la quinta es **sí**: el comprobante permite comprobar que tu
 | Personas | Unas 300. Con menos, casi todos los grupos quedan unidos |
 | Tablas | Sexo y edad. Con 300 votos, provincia y ciudad agregan poco |
 | Bloques y grupos | 50 personas como mínimo |
-| Custodios | 3 a 5 personas de organizaciones distintas, ninguna administradora |
+| Custodios | 5 personas de organizaciones distintas, ninguna administradora |
 | Duración | Una semana |
 | Aviso | "Consulta no vinculante. No es una elección", visible en todo el recorrido |
 
@@ -141,7 +142,7 @@ No depende de contratos. En este orden:
 
 1. **Publicar el ensayo (hecho):** contenedores, versión sin panel, acceso por invitación y registros sin IP ni horario de votos.
 2. **Separar identidad y votación:** procesos, claves y usuarios de base propios, y pedidos firmados entre ellos.
-3. **Custodios:** archivo de clave protegido con frase, herramienta firmada y [guía paso a paso](guia-custodios.md) (la guía está hecha).
+3. **Custodios:** firmas cruzadas antes de abrir (hecho), archivo de clave protegido con frase, herramienta firmada y [guía paso a paso](guia-custodios.md) (la guía está hecha).
 4. **Administración:** dos personas para publicar o cancelar, y baja de administradores.
 5. **Registro público de votos** para detectar agregados.
 6. **Operación:** envío real de emails, límites de intentos compartidos, copias, borrado por plazo y prueba de carga.
@@ -155,7 +156,7 @@ El ensayo necesita el punto 1 y la guía del punto 3. Los puntos 2 a 6 van antes
 |---|---|
 | Organización responsable | Una entidad con personería jurídica, no una persona |
 | Comunidad para el piloto | Una a la que ya se tenga acceso y que confíe en quien organiza |
-| Custodios | Conversar ya con 3 personas de organizaciones distintas |
+| Custodios | Conversar ya con 5 personas de organizaciones distintas |
 | Presupuesto | Pedir cotización de abogado, dos auditorías, proveedor y alojamiento. No estimamos los totales porque no tenemos precios confiables |
 
 ## Riesgos principales

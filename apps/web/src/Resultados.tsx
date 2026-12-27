@@ -38,7 +38,7 @@ export function Resultados({ id, volver }: { id: string; volver: () => void }) {
           <button type="button" className="secundario" aria-disabled={ocupado} onClick={cargar}>{ocupado ? 'Actualizando…' : 'Actualizar'}</button>}
         {r.fase === 'cerrada' && r.contados > 0 && r.grupos && <PorGrupo g={r.grupos} />}
         <h2>Cómo se cuentan</h2>
-        <p>Los votos se suman cifrados, de a {numero.format(r.tamanioBloque)} o más. {r.umbral} custodios tienen que ponerse de acuerdo para abrir cada total. Ningún voto se abre por separado.</p>
+        <p>Los votos se suman cifrados, de a {numero.format(r.tamanioBloque)} o más. {r.umbral} custodios tienen que ponerse de acuerdo para abrir cada total, y antes {r.avales} tienen que firmar que vieron los mismos votos. Ningún voto se abre por separado.</p>
         <p>Custodios: {r.custodios.join(', ')}.</p>
         {r.contados > 0 && <Comprobacion id={id} r={r} />}
         <p className="ayuda cortar">Huella de la consulta: {r.huella.slice(0, 24).toUpperCase().match(/.{4}/g)!.join('-')}. Los custodios ven la misma: si cambia, alguien modificó la consulta.</p>

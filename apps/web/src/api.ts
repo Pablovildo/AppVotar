@@ -1,4 +1,4 @@
-import type { ConfigConsulta, Consulta, Dimension, PruebaDeBloque, Requisitos, Voto } from '@appvotar/cripto'
+import type { ConfigConsulta, Consulta, Dimension, PruebaDeBloque, Requisitos, VotoFirmado } from '@appvotar/cripto'
 
 /** El servidor respondió que no. El mensaje se puede mostrar tal cual. */
 export class ErrorApi extends Error {
@@ -33,7 +33,7 @@ export async function pedir<T>(ruta: string, cuerpo?: object, metodo = cuerpo ? 
 export type Fase = 'programada' | 'abierta' | 'cerrando' | 'cerrada' | 'cancelada'
 export type Resumen = { id: string; titulo: string; descripcion: string; organizador: string; abre: string; cierra: string; requisitos: Requisitos; desagregacion: ConfigConsulta['desagregacion']; fase: Fase; motivo: string | null }
 export type Resultados = {
-  titulo: string; grupos: Grupos | null; fase: Fase; motivo: string | null; huella: string; custodios: string[]; tamanioBloque: number; umbral: number; contados: number; enEspera: number
+  titulo: string; grupos: Grupos | null; fase: Fase; motivo: string | null; huella: string; custodios: string[]; tamanioBloque: number; umbral: number; avales: number; contados: number; enEspera: number
   preguntas: { id: string; texto: string; opciones: { nombre: string; votos: number }[] }[]
 }
 export type Comprobantes = { consulta: Consulta; fase: Fase; pruebas: PruebaDeBloque[]; contados: string[]; pendientes: string[] }
@@ -44,11 +44,12 @@ export type Tabla = {
 }
 export type Grupos = { dimensiones: Dimension[]; minimo: number; omitidas: Dimension[]; tablas: Tabla[] | null }
 export type Panel = {
-  id: string; titulo: string; estado: string; fase: Fase | 'claves'; umbral: number; tamanioBloque: number; votos: number; sueltos: number
-  custodios: { numero: number; nombre: string; confirmo: boolean; pendientes: number; tablas: boolean; simulado: boolean }[]
+  id: string; titulo: string; estado: string; fase: Fase | 'claves'; umbral: number; avales: number; tamanioBloque: number; votos: number; sueltos: number
+  custodios: { numero: number; nombre: string; confirmo: boolean; firmar: number; abrir: number; tablas: 'firmar' | 'abrir' | null; simulado: boolean }[]
 }
+export type HizoCustodio = { hizo: 'firmo-bloques'; cuantos: number } | { hizo: 'abrio-bloque'; bloque: number; publicado: boolean } | { hizo: 'firmo-tablas' } | { hizo: 'abrio-tablas'; publicado: boolean }
 export type EmailSimulado = { para: string; codigo: string }
-export type Permiso = { seudonimo: string; permiso: string }
+export type Permiso = { seudonimo: string; permiso: string; habilitacion?: string }
 
 /** Versión para el ensayo con personas: sin panel, con invitación y sin datos propios. Se decide al compilar. */
 export const ENSAYO = import.meta.env.MODE === 'ensayo'
@@ -70,7 +71,7 @@ export const api = {
   panel: (id: string) => pedir<Panel>(`demo/${id}`),
   panelClaves: (id: string) => pedir(`demo/${id}/claves`, {}),
   panelVotos: (id: string, cantidad: number) => pedir(`demo/${id}/votos`, { cantidad }),
-  panelCustodio: (id: string, n: number) => pedir<{ bloque: number | null; publicado: boolean }>(`demo/${id}/custodios/${n}`, {}),
+  panelCustodio: (id: string, n: number) => pedir<HizoCustodio>(`demo/${id}/custodios/${n}`, {}),
   panelCerrar: (id: string) => pedir(`demo/${id}/cierre`, {}),
   panelNueva: () => pedir('demo/', {}),
   sesion: () => pedir<{ activa: boolean; email?: string }>('identidad/sesion'),
@@ -79,7 +80,8 @@ export const api = {
   cuenta: (d: { ficha: string; email: string; clave: string }) => pedir<{ emailSimulado?: EmailSimulado }>('identidad/cuenta', d),
   ingreso: (d: { email: string; clave: string }) => pedir<{ ficha: string; emailSimulado?: EmailSimulado }>('identidad/ingreso', d),
   codigo: (d: { ficha: string; codigo: string }) => pedir('identidad/codigo', d),
-  permiso: (consulta: string) => pedir<Permiso>('identidad/permiso', { consulta }),
+  /** `clave`: solo al votar. Es la mitad pública de una clave de un solo uso, para que identidad la habilite. */
+  permiso: (consulta: string, clave?: string) => pedir<Permiso>('identidad/permiso', { consulta, ...(clave && { clave }) }),
   estado: (permiso: string) => pedir<{ comprobante: string | null }>('votacion/estado', { permiso }),
-  votar: (permiso: string, voto: Voto) => pedir<{ comprobante: string }>('votacion/votos', { permiso, voto }),
+  votar: (permiso: string, v: VotoFirmado) => pedir<{ comprobante: string }>('votacion/votos', { permiso, ...v }),
 }

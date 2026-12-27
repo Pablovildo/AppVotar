@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS votos (
   PRIMARY KEY (consulta_id, seudonimo)
 );
 ALTER TABLE votos DROP COLUMN IF EXISTS orden; -- De versiones anteriores.
+ALTER TABLE votos ADD COLUMN IF NOT EXISTS credencial jsonb; -- La habilitación de identidad, para que la revisen los custodios.
 CREATE INDEX IF NOT EXISTS votos_del_bloque ON votos (consulta_id, bloque);
 CREATE TABLE IF NOT EXISTS bloques (
   consulta_id text NOT NULL REFERENCES consultas,
@@ -61,6 +62,14 @@ CREATE TABLE IF NOT EXISTS partes (
   parte jsonb NOT NULL,
   PRIMARY KEY (consulta_id, bloque, custodio),
   FOREIGN KEY (consulta_id, bloque) REFERENCES bloques
+);
+-- Qué custodio firmó cada conjunto. bloque 0: las tablas por grupo.
+CREATE TABLE IF NOT EXISTS avales (
+  consulta_id text NOT NULL REFERENCES consultas,
+  bloque int NOT NULL,
+  custodio int NOT NULL,
+  aval jsonb NOT NULL,
+  PRIMARY KEY (consulta_id, bloque, custodio)
 );
 -- "prueba": lo que se publica para que cualquiera compruebe el bloque.
 -- "tanda": bloques que se publican juntos. Vacía: todavía no es público.

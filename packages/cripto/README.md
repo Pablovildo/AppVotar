@@ -8,11 +8,12 @@ Prueba técnica del voto secreto: cifra en el dispositivo, suma sin descifrar y 
 
 1. Cada custodio genera una parte de la clave (`generarAporte`). La clave privada completa nunca existe.
 2. La consulta se congela con esa clave (`congelarConsulta`). Cualquier cambio posterior se detecta.
-3. El celular cifra el voto y prueba que es válido (`cifrarVoto`).
-4. Cada custodio verifica los votos, los suma por su cuenta y entrega su parte (`Custodio.abrir`).
-5. Con suficientes partes se obtienen los totales (`combinarApertura`).
+3. El celular cifra el voto, prueba que es válido (`cifrarVoto`) y lo firma con una clave de un solo uso que habilitó identidad (`firmarVoto`).
+4. Cada custodio verifica los votos y sus habilitaciones, y firma el conjunto exacto que aceptó (`Custodio.avalar`).
+5. Cada custodio comprueba las firmas de los demás sobre ese mismo conjunto y recién entonces entrega su parte (`Custodio.abrir`).
+6. Con suficientes partes se obtienen los totales (`combinarApertura`).
 
-Construcción: ElGamal exponencial sobre ristretto255, pruebas CDS y Chaum-Pedersen, y generación de claves Pedersen/Feldman. Son técnicas conocidas; no hay algoritmos propios, pero sí composición propia, que es lo que hay que auditar.
+Construcción: ElGamal exponencial sobre ristretto255, pruebas CDS y Chaum-Pedersen, generación de claves Pedersen/Feldman y firmas Ed25519. Son técnicas conocidas; no hay algoritmos propios, pero sí composición propia, que es lo que hay que auditar.
 
 ## Comandos
 
@@ -65,7 +66,7 @@ A 1.000 votos por segundo, verificar un millón lleva unos 17 minutos y 30 millo
 
 ## Qué falta
 
-- Comprobar que cada voto pertenece a una persona real, contra un registro público de votos.
+- Un registro público para controlar que el servicio de identidad no invente personas. Los custodios comprueban que cada voto esté habilitado, no que la persona exista.
 - Revisar la generación de claves a la luz de [este trabajo de 2024](https://eprint.iacr.org/2024/915), que advierte sobre una referencia insegura muy usada en votaciones.
 - Revisar fugas por tiempo de cómputo: los números grandes de JavaScript no operan en tiempo constante.
 - `threshold-elgamal` declara Node 24.14 o superior. Se probó con Node 22 y funciona, pero conviene usar 24.

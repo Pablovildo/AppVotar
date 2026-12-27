@@ -2,7 +2,7 @@
 import { availableParallelism } from 'node:os'
 import { crearMotor } from '../src/rapido.ts'
 import { cifrarVoto, combinarApertura, verificarVoto } from '../src/index.ts'
-import { config, preparar } from '../test/ayuda.ts'
+import { abrirEntre, config, firmar, preparar } from '../test/ayuda.ts'
 
 const medir = async (nombre: string, veces: number, f: (i: number) => Promise<unknown>) => {
   const inicio = performance.now()
@@ -16,8 +16,9 @@ const votos = await Promise.all(Array.from({ length: 50 }, (_, i) => cifrarVoto(
 console.log(`Boleta: ${config.preguntas.length} preguntas de 3 opciones, ${JSON.stringify(votos[0]).length} bytes`)
 await medir('Cifrar un voto', 50, (i) => cifrarVoto(consulta, `m${i}`, eleccion))
 await medir('Verificar un voto', 50, (i) => verificarVoto(consulta, votos[i]!))
-await medir('Un custodio abre 50 votos', 1, () => custodios[0]!.abrir(votos))
-const partes = await Promise.all(custodios.slice(0, 2).map((c) => c.abrir(votos)))
+const firmados = votos.map((v) => firmar(consulta, v))
+await medir('Un custodio revisa y firma 50 votos', 1, () => custodios[0]!.avalar(firmados))
+const partes = await abrirEntre(custodios, firmados)
 await medir('Combinar la apertura de 50 votos', 1, () => combinarApertura(consulta, votos, partes))
 
 const muchos = Array.from({ length: 1000 }, (_, i) => votos[i % 50]!)

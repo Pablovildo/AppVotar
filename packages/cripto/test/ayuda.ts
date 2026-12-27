@@ -1,5 +1,23 @@
 import '../src/rapido.ts' // Las demás pruebas usan el verificador rápido, como en el servidor. Ver rapido.test.ts.
-import { cifrarVoto, congelarConsulta, Custodio, EN_BLANCO, generarAporte, type ConfigConsulta, type Memoria } from '../src/index.ts'
+import { ed25519 } from '@noble/curves/ed25519.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import {
+  cifrarVoto, congelarConsulta, Custodio, EN_BLANCO, firmarVoto, generarAporte, mensajeHabilitacion, nuevaClaveDeFirma,
+  type ConfigConsulta, type Consulta, type Memoria, type ParteApertura, type Voto, type VotoFirmado,
+} from '../src/index.ts'
+
+/** Hace de servicio de identidad. */
+export const identidad = nuevaClaveDeFirma()
+export function firmar(consulta: Consulta, voto: Voto, quien = identidad): VotoFirmado {
+  const clave = nuevaClaveDeFirma()
+  const habilitacion = ed25519.sign(mensajeHabilitacion(consulta.huella, voto.id, clave.publica), hexToBytes(quien.privada))
+  return firmarVoto(consulta, voto, clave, bytesToHex(habilitacion))
+}
+/** Todos firman y después cada uno entrega su parte. */
+export async function abrirEntre(custodios: readonly Custodio[], firmados: readonly VotoFirmado[]): Promise<ParteApertura[]> {
+  const avales = await Promise.all(custodios.map((c) => c.avalar(firmados)))
+  return Promise.all(custodios.map((c) => c.abrir(firmados.map((v) => v.voto), avales)))
+}
 
 export const config: ConfigConsulta = {
   id: 'plaza',
@@ -19,6 +37,8 @@ export const config: ConfigConsulta = {
   desagregacion: { dimensiones: ['sexo', 'edad'], minimo: 50 },
   custodios: 3,
   umbral: 2,
+  avales: 3,
+  habilita: identidad.publica,
 }
 
 export const memoriaVacia = (): Memoria => {
@@ -32,8 +52,9 @@ export async function preparar(c: ConfigConsulta = config) {
   )
   const consulta = await congelarConsulta(c, generados.map((g) => g.aporte))
   const partesPara = (n: number) => generados.flatMap((g) => g.partes).filter((p) => p.para === n)
-  const custodios = await Promise.all(generados.map((_, i) => Custodio.crear(i + 1, consulta, partesPara(i + 1), memoriaVacia())))
-  return { consulta, custodios, partesPara }
+  const crear = (n: number, memoria = memoriaVacia(), c = consulta) => Custodio.crear(n, c, partesPara(n), generados[n - 1]!.claveFirma, memoria)
+  const custodios = await Promise.all(generados.map((_, i) => crear(i + 1)))
+  return { consulta, custodios, partesPara, crear }
 }
 
 export const eleccion = (i: number) => ({
@@ -54,6 +75,7 @@ export const contar = (desde: number, hasta: number) => {
 export async function prepararVotos(cantidad: number) {
   const base = await preparar()
   const votos = await Promise.all(Array.from({ length: cantidad }, (_, i) => cifrarVoto(base.consulta, `voto-${i}`, eleccion(i))))
-  const nuevos = () => Promise.all([1, 2, 3].map((n) => Custodio.crear(n, base.consulta, base.partesPara(n), memoriaVacia())))
-  return { ...base, votos, nuevos }
+  const firmados = votos.map((v) => firmar(base.consulta, v))
+  const nuevos = () => Promise.all([1, 2, 3].map((n) => base.crear(n)))
+  return { ...base, votos, firmados, nuevos }
 }

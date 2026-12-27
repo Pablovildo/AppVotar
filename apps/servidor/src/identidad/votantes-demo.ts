@@ -1,7 +1,8 @@
 // Solo demo: cuentas de personas inventadas, para que los votos ficticios tengan sexo, edad y domicilio.
 import type { Consulta } from '@appvotar/cripto'
-import { randomBytes, randomInt } from 'node:crypto'
+import { randomBytes, randomInt, type KeyObject } from 'node:crypto'
 import type { Bd } from '../bd.ts'
+import { habilitar } from '../permisos.ts'
 import { motivoDeRechazo, seudonimoDe } from './servicio.ts'
 
 const LUGARES: Record<string, string[]> = {
@@ -12,9 +13,9 @@ const elegir = <T,>(lista: readonly T[]): T => lista[randomInt(lista.length)]!
 /** Los primeros de la lista salen más seguido, como las provincias y ciudades grandes. */
 const elegirPrimeros = <T,>(lista: readonly T[]): T => lista[Math.floor(Math.random() ** 2 * lista.length)]!
 
-export const fabricaDeVotantes = (bd: Bd, claveSeudonimos: Buffer) => async (consulta: Consulta, cantidad: number) => {
+export const fabricaDeVotantes = (bd: Bd, claveSeudonimos: Buffer, claveFirma: KeyObject) => async (consulta: Consulta, cantidad: number) => {
   const { id, requisitos } = consulta.config
-  const votantes: { seudonimo: string; edad: number }[] = []
+  const votantes: { seudonimo: string; edad: number; habilitar(clave: string): string }[] = []
   await bd.transaccion(async (q) => {
     while (votantes.length < cantidad) {
       const pedido = requisitos.lugares.length ? elegir(requisitos.lugares) : undefined
@@ -27,7 +28,8 @@ export const fabricaDeVotantes = (bd: Bd, claveSeudonimos: Buffer) => async (con
       await q.consultar(
         `INSERT INTO cuentas (dni_hmac, email, clave_hash, sexo, nacimiento, ciudad, provincia) VALUES ($1, $2, 'sin-ingreso', $3, $4, $5, $6)`,
         [dniHmac, `${dniHmac}@ejemplo.test`, Math.random() < 0.02 ? 'X' : elegir(['F', 'M']), nacimiento, ciudad, provincia])
-      votantes.push({ seudonimo: seudonimoDe(claveSeudonimos, dniHmac, id), edad })
+      const seudonimo = seudonimoDe(claveSeudonimos, dniHmac, id)
+      votantes.push({ seudonimo, edad, habilitar: (clave) => habilitar(claveFirma, consulta.huella, seudonimo, clave) })
     }
   })
   return votantes

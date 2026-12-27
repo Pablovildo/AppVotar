@@ -2,12 +2,14 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
-import type { ConfigConsulta } from '@appvotar/cripto'
+import { cifrarVoto, firmarVoto, nuevaClaveDeFirma, type ConfigConsulta, type Consulta, type VotoFirmado } from '@appvotar/cripto'
+import { abrirHerramienta } from '@appvotar/custodio'
 import { crearApp } from '../src/app.ts'
 import { abrirBd } from '../src/bd.ts'
 import { configDemo, crearConsultaSimulada, pedirInterno } from '../src/consulta-demo.ts'
 import { fabricaDeVotantes } from '../src/identidad/votantes-demo.ts'
 import { Simulador } from '../src/identidad/verificador.ts'
+import { clavePublicaHex, habilitar } from '../src/permisos.ts'
 import { sha } from '../src/votacion/consultas.ts'
 
 /** Con BD_PRUEBAS (URL de un servidor PostgreSQL) usa bases reales y nuevas; si no, embebidas. */
@@ -29,7 +31,7 @@ export async function preparar(maximoPorMinuto = 10_000, cambios: Partial<Config
   const archivoCustodio = (id: string, n: number) => join(carpeta, `${id}-${n}.json`)
   const firma = generateKeyPairSync('ed25519')
   const claveSeudonimos = randomBytes(32)
-  const crearVotantes = fabricaDeVotantes(bdI, claveSeudonimos)
+  const crearVotantes = fabricaDeVotantes(bdI, claveSeudonimos, firma.privateKey)
   const app = await crearApp({
     identidad: {
       bd: bdI, verificador: new Simulador(), claveDni: randomBytes(32), claveSeudonimos,
@@ -39,8 +41,27 @@ export async function preparar(maximoPorMinuto = 10_000, cambios: Partial<Config
     admin: { bd: bdV, origen: 'http://localhost:8080', cookieSegura: true, maximoPorMinuto: 10_000 },
     panel: { bd: bdV, archivoCustodio, archivoInvitaciones: () => '', nuevaConsulta: async () => {}, crearVotantes },
   })
-  const consulta = await crearConsultaSimulada(bdV, app, { ...configDemo(), desagregacion: { dimensiones: [], minimo: 50 }, ...cambios }, archivoCustodio)
+  const consulta = await crearConsultaSimulada(bdV, app, { ...configDemo(clavePublicaHex(firma.publicKey)), desagregacion: { dimensiones: [], minimo: 50 }, ...cambios }, archivoCustodio)
   const fichas = [1, 2, 3].map((n) => JSON.parse(readFileSync(archivoCustodio(consulta.config.id, n), 'utf8')).ficha as string)
+
+  /** Lo que hace el dispositivo de la persona, con identidad habilitando su clave. */
+  const emitir = async (c: Consulta, seudonimo: string, elecciones: Record<string, string>): Promise<VotoFirmado> => {
+    const clave = nuevaClaveDeFirma()
+    return firmarVoto(c, await cifrarVoto(c, seudonimo, elecciones), clave, habilitar(firma.privateKey, c.huella, seudonimo, clave.publica))
+  }
+  /** Los custodios indicados firman, y abren lo que ya tenga las firmas necesarias. */
+  const firmarTodo = async (id = consulta.config.id, quienes = [1, 2, 3]) => {
+    for (const n of quienes) {
+      const h = await abrirHerramienta(archivoCustodio(id, n), pedirInterno(app))
+      try {
+        for (const b of (await h.pendientes()).firmar) await h.firmar(b)
+        const plan = await h.tablas()
+        if (plan?.paso === 'firmar') await h.firmarTablas(plan)
+      } finally {
+        h.cerrar()
+      }
+    }
+  }
 
   const post = async (url: string, payload: object = {}, sesion?: string) => {
     const r = await app.inject({ method: 'POST', url: `/api/${url}`, payload, ...(sesion && { cookies: { sesion } }) })
@@ -68,5 +89,5 @@ export async function preparar(maximoPorMinuto = 10_000, cambios: Partial<Config
     rmSync(carpeta, { recursive: true, force: true })
     await Promise.all([bdI.cerrar(), bdV.cerrar()])
   }
-  return { app, carpeta, crearVotantes, claveSeudonimos, pedir: pedirInterno(app), comoAdmin, archivoCustodio, fichas, bdI, bdV, consulta, firma, post, get, alta, permiso, cerrar }
+  return { app, carpeta, emitir, firmarTodo, crearVotantes, claveSeudonimos, pedir: pedirInterno(app), comoAdmin, archivoCustodio, fichas, bdI, bdV, consulta, firma, post, get, alta, permiso, cerrar }
 }

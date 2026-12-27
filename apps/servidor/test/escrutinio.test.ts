@@ -1,4 +1,4 @@
-import { cifrarVoto, comprobante, comprobanteDe, verificarBloque, type Voto } from '@appvotar/cripto'
+import { comprobante, comprobanteDe, verificarBloque, type Voto, type VotoFirmado } from '@appvotar/cripto'
 import { abrirHerramienta, type Pedir } from '@appvotar/custodio'
 import { randomBytes } from 'node:crypto'
 import { renameSync } from 'node:fs'
@@ -26,14 +26,14 @@ describe('con votos reales', () => {
   const resultados = () => t.get(`votacion/consultas/${t.consulta.config.id}/resultados`)
   const votar = async (desde: number, hasta: number) => {
     for (let i = desde; i < hasta; i++)
-      expect(await guardarVoto(t.bdV, t.consulta, `s${i}`, await cifrarVoto(t.consulta, `s${i}`, { destino: OPCIONES[i % 4]! }))).toBe(true)
+      expect(await guardarVoto(t.bdV, t.consulta, `s${i}`, await t.emitir(t.consulta, `s${i}`, { destino: OPCIONES[i % 4]! }))).toBe(true)
   }
   const herramienta = (n: number) => abrirHerramienta(t.archivoCustodio(t.consulta.config.id, n), pedir)
   const abrirTodo = async (n: number) => {
     const h = await herramienta(n)
     try {
       const r = []
-      for (const b of await h.pendientes()) r.push(await h.abrir(b))
+      for (const b of (await h.pendientes()).abrir) r.push(await h.abrir(b))
       return r
     } finally {
       h.cerrar()
@@ -46,6 +46,13 @@ describe('con votos reales', () => {
     await votar(99, 100)
     expect(await resultados()).toMatchObject({ contados: 0, enEspera: 50 })
 
+    await t.firmarTodo(undefined, [1, 3])
+    expect(await abrirTodo(1)).toEqual([]) // falta que firme Universidad Ficticia
+    const espera = await herramienta(1)
+    expect(await espera.pendientes()).toEqual({ firmar: [], abrir: [], faltan: ['Universidad Ficticia'] })
+    await expect(espera.abrir({ numero: 1, cantidad: 50 })).rejects.toThrow('hay 2 válidas de 3')
+    espera.cerrar()
+    await t.firmarTodo()
     expect(await abrirTodo(1)).toEqual([false]) // uno solo no alcanza
     expect(await resultados()).toMatchObject({ contados: 0, enEspera: 50 })
     expect(await abrirTodo(3)).toEqual([true])
@@ -60,6 +67,7 @@ describe('con votos reales', () => {
     await cerrarConsulta(t.bdV, t.consulta)
     await cerrarConsulta(t.bdV, t.consulta) // repetir el cierre no cambia nada
     expect(await resultados()).toMatchObject({ contados: 50, enEspera: 57, fase: 'cerrada' })
+    await t.firmarTodo()
     expect(await abrirTodo(2)).toEqual([false])
     expect(await abrirTodo(1)).toEqual([true])
     const final = await resultados()
@@ -76,9 +84,10 @@ describe('con votos reales', () => {
     expect(pruebas.flatMap((p: any) => p.votos.map(comprobanteDe))).toContain(comprobante(guardado))
     // Cambiar un voto de la lista, o los totales, rompe la prueba.
     const [p] = pruebas
-    await expect(verificarBloque(consulta, { ...p, votos: ['0'.repeat(64), ...p.votos.slice(1)] })).rejects.toThrow('parte inválida')
+    await expect(verificarBloque(consulta, { ...p, votos: ['0'.repeat(64), ...p.votos.slice(1)] })).rejects.toThrow('Faltan firmas')
     await expect(verificarBloque(consulta, { ...p, sumas: [...p.sumas].reverse() })).rejects.toThrow('parte inválida')
     await expect(verificarBloque(consulta, { ...p, partes: p.partes.slice(1) })).rejects.toThrow('suficientes')
+    await expect(verificarBloque(consulta, { ...p, avales: p.avales.slice(1) })).rejects.toThrow('Faltan firmas')
     expect(JSON.stringify(pruebas)).not.toContain('"s7"') // ni seudónimos ni votos cifrados
   }, 60_000)
 
@@ -86,20 +95,20 @@ describe('con votos reales', () => {
     const memoria = `${t.archivoCustodio(t.consulta.config.id, 1)}.abiertos`
     renameSync(memoria, `${memoria}.aparte`)
     const h = await herramienta(1)
-    await expect(h.abrir({ numero: 1, cantidad: 50 })).rejects.toThrow('no es el último')
+    await expect(h.firmar({ numero: 1, cantidad: 50 })).rejects.toThrow('no es el último')
     h.cerrar()
     renameSync(`${memoria}.aparte`, memoria)
   }, 60_000)
 
   it('el custodio recuerda entre ejecuciones y rechaza un bloque modificado', async () => {
     const tramposo: Pedir = async (ruta, ficha, cuerpo) => {
-      if (ruta === 'custodio/bloques') return [{ numero: 1, cantidad: 51, entregado: false, abierto: false }]
-      const uno = (await pedir('custodio/bloques/1', ficha)).votos as Voto[]
+      if (ruta === 'custodio/bloques') return [{ numero: 1, cantidad: 51, entregado: false, abierto: false, avales: [] }]
+      const uno = (await pedir('custodio/bloques/1', ficha)).votos as VotoFirmado[]
       return { votos: [...uno, (await pedir('custodio/bloques/2', ficha)).votos[0]] }
     }
     const h = await abrirHerramienta(t.archivoCustodio(t.consulta.config.id, 1), tramposo)
     expect(h.claveLista).toBe(true)
-    await expect(h.abrir((await h.pendientes())[0]!)).rejects.toThrow('ya se contó')
+    await expect(h.firmar((await h.pendientes()).firmar[0]!)).rejects.toThrow('ya se contó')
     await expect(herramienta(1)).rejects.toThrow('otra ventana')
     h.cerrar()
     ;(await herramienta(1)).cerrar()
@@ -112,6 +121,9 @@ describe('con votos reales', () => {
     await expect(pedir('custodio/bloques/1', uno!, parte)).rejects.toThrow('no corresponde')
     await expect(pedir('custodio/bloques/1', uno!, { ...parte, custodio: 1 })).rejects.toThrow('no es válida')
     await expect(pedir('custodio/bloques/99', uno!)).rejects.toThrow('No encontramos')
+    const aval = (await t.bdV.consultar('SELECT aval FROM avales WHERE bloque = 1 AND custodio = 3'))[0]!.aval
+    await expect(pedir('custodio/bloques/1/aval', uno!, aval)).rejects.toThrow('no corresponde')
+    await expect(pedir('custodio/bloques/1/aval', uno!, { ...aval, custodio: 1 })).rejects.toThrow('no es válida')
   })
 })
 
@@ -168,21 +180,23 @@ describe('bloques unánimes', () => {
     const t = await preparar()
     const { id } = t.consulta.config
     const votar = async (desde: number, hasta: number, opcion: string) => {
-      for (let i = desde; i < hasta; i++) await guardarVoto(t.bdV, t.consulta, `u${i}`, await cifrarVoto(t.consulta, `u${i}`, { destino: opcion }))
+      for (let i = desde; i < hasta; i++) await guardarVoto(t.bdV, t.consulta, `u${i}`, await t.emitir(t.consulta, `u${i}`, { destino: opcion }))
     }
     const abrir = async (n: number) => {
       const h = await abrirHerramienta(t.archivoCustodio(id, n), t.pedir)
-      for (const b of await h.pendientes()) await h.abrir(b)
+      for (const b of (await h.pendientes()).abrir) await h.abrir(b)
       h.cerrar()
     }
     const resultados = () => t.get(`votacion/consultas/${id}/resultados`)
     await votar(0, 100, 'Una plaza')
+    await t.firmarTodo()
     await Promise.all([abrir(1), abrir(2)])
     expect(await resultados()).toMatchObject({ contados: 0, enEspera: 50, preguntas: [{ opciones: [{ votos: 0 }, {}, {}, {}] }] })
     expect(await t.get(`votacion/consultas/${id}/comprobantes`)).toMatchObject({ pruebas: [], contados: [] })
 
     await votar(100, 150, 'Una biblioteca')
     await cerrarConsulta(t.bdV, t.consulta)
+    await t.firmarTodo()
     await Promise.all([abrir(1), abrir(2)])
     expect(await resultados()).toMatchObject({ contados: 150, enEspera: 0 })
     expect(totales(await resultados())).toMatchObject({ 'Una plaza': 100, 'Una biblioteca': 50 })

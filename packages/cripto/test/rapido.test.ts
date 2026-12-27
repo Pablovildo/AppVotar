@@ -13,7 +13,7 @@ import {
   type Consulta, type Resultado, type Voto,
 } from '../src/index.ts'
 import { verificarVotoLento } from '../src/voto.ts'
-import { config, contar, eleccion, preparar, prepararVotos } from './ayuda.ts'
+import { abrirEntre, firmar, config, contar, eleccion, preparar, prepararVotos } from './ayuda.ts'
 
 const { consulta, votos, custodios } = await prepararVotos(60)
 const motor = crearMotor(3)
@@ -147,7 +147,7 @@ describe('el verificador rápido', () => {
 
   it('coincide al revisar y juntar las partes de los custodios', async () => {
     const conjunto = await sumarVotos(consulta, votos)
-    const [a, b, c] = await Promise.all(custodios.map((x) => x.abrir(votos)))
+    const [a, b, c] = await abrirEntre(custodios, votos.map((v) => firmar(consulta, v)))
     const los = async <T>(f: () => Promise<T>) => {
       usarMotor(undefined)
       const lento = await f().catch((e) => e.message)

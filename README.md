@@ -22,9 +22,9 @@ npm run demo
 
 Abrí `http://localhost:8080`. Los emails se muestran en pantalla y las personas son inventadas. Para empezar de cero, detené la demo y borrá la carpeta `datos/`.
 
-El **Panel de la demo**, en el aviso amarillo, te deja hacer el papel de los demás: agregar votos inventados, abrir bloques como custodio y cerrar la consulta. Para ver los primeros resultados hacen falta 100 votos y 2 custodios.
+El **Panel de la demo**, en el aviso amarillo, te deja hacer el papel de los demás: agregar votos inventados, firmar y abrir bloques como custodio, y cerrar la consulta. Para ver los primeros resultados hacen falta 100 votos, la firma de los 3 custodios y que 2 abran.
 
-Los resultados por sexo, edad, provincia y ciudad aparecen después del cierre, cuando 2 custodios abren las tablas. Conviene agregar unos 300 votos: con pocos, casi todos los grupos quedan unidos.
+Los resultados por sexo, edad, provincia y ciudad aparecen después del cierre, cuando los 3 custodios firman las tablas y 2 las abren. Conviene agregar unos 300 votos: con pocos, casi todos los grupos quedan unidos.
 
 ### Administrar
 
@@ -63,11 +63,11 @@ El cifrado del navegador exige HTTPS, así que no alcanza con abrir la direcció
 | `apps/servidor/src/identidad` | Validación, cuenta y permisos. Conoce a la persona, no recibe votos |
 | `apps/servidor/src/votacion` | Votos cifrados y comprobantes. Conoce un seudónimo, no a la persona |
 | `apps/servidor/src/admin` | Administradores, alta de consultas y registro de acciones |
-| `apps/custodio` | Herramienta del custodio. Genera su clave y verifica los votos por su cuenta antes de abrir un total |
+| `apps/custodio` | Herramienta del custodio. Genera su clave, verifica y firma los votos por su cuenta, y controla las firmas de los demás antes de abrir un total |
 | `despliegue` | Instalación del ensayo con contenedores, copias y restauración |
 | `packages/cripto` | Cifrado, custodios y apertura de totales |
 
-Cada servicio tiene su propia base. Lo único que pasa de uno a otro es un permiso firmado, válido por 10 minutos, con un seudónimo distinto para cada consulta.
+Cada servicio tiene su propia base. De identidad a votación pasan un permiso firmado, válido por 10 minutos, con un seudónimo distinto para cada consulta, y la habilitación firmada que acompaña a cada voto. Los custodios comprueban esa habilitación.
 
 ## Variables
 
@@ -101,7 +101,7 @@ Además de lo que indica el README de criptografía:
 - Que la auditoría externa revise la búsqueda de personas aisladas al combinar tablas.
 - Límite de intentos compartido entre servidores. Hoy vive en la memoria de cada proceso.
 - Configurar proxies y monitoreo para que no guarden IP ni horario de los votos.
-- Resolver los tres puntos de la [revisión independiente](docs/piloto.md#lo-que-encontró-la-revisión-independiente): custodios que se controlen entre sí, votantes habilitados por un servicio independiente y página publicada por separado.
+- Completar la [revisión independiente](docs/piloto.md#lo-que-encontró-la-revisión-independiente): identidad en otras manos, con un registro público, y página publicada por separado.
 - Quitar el panel de la demo: tiene en el servidor las claves de los custodios que simula, así que podría abrir votos.
 - Distribuir la herramienta del custodio firmada y por un canal independiente, y proteger el archivo de clave con una frase.
 - Exigir dos administradores para publicar o cancelar, y poder dar de baja a uno. Hoy alcanza con uno.

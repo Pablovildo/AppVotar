@@ -19,6 +19,8 @@ export type OpcionesAdmin = {
   origen: string
   cookieSegura: boolean
   maximoPorMinuto?: number
+  /** Clave pública del servicio de identidad: queda fija en cada consulta. */
+  habilita: string
   /** Solo demo: permite que el panel haga el papel de los custodios. */
   alInvitar?(consulta: string, invitaciones: Invitacion[]): void
 }
@@ -58,16 +60,17 @@ const FORMULARIO = objeto({
   desagregacion: objeto({ dimensiones: lista({ enum: DIMENSIONES }, 0, 4), minimo: { type: 'integer', maximum: 1_000_000 } }),
   nombresCustodios: lista(LINEA, 3, 9),
   umbral: { type: 'integer' },
+  avales: { type: 'integer' },
 })
 type Formulario = {
   titulo: string; descripcion: string; organizador: string
   preguntas: { texto: string; opciones: string[] }[]
   ordenAleatorio: boolean; abre: string; cierra: string; requisitos: Requisitos
   desagregacion: { dimensiones: Dimension[]; minimo: number }
-  tamanioBloque: number; nombresCustodios: string[]; umbral: number
+  tamanioBloque: number; nombresCustodios: string[]; umbral: number; avales: number
 }
 
-const armarConfig = (id: string, f: Formulario): ConfigConsulta => ({
+const armarConfig = (id: string, f: Formulario, habilita: string): ConfigConsulta => ({
   id,
   titulo: f.titulo.trim(),
   descripcion: f.descripcion.trim(),
@@ -87,6 +90,8 @@ const armarConfig = (id: string, f: Formulario): ConfigConsulta => ({
   custodios: f.nombresCustodios.length,
   nombresCustodios: f.nombresCustodios.map((n) => n.trim()),
   umbral: f.umbral,
+  avales: f.avales,
+  habilita,
 })
 
 export async function prepararAdmin(bd: Bd): Promise<void> {
@@ -241,7 +246,7 @@ export async function servicioAdmin(app: FastifyInstance, o: OpcionesAdmin): Pro
   })
   app.post<{ Body: Formulario }>('/consultas', { schema: { body: FORMULARIO } }, (pedido) =>
     accion(pedido, 'Crear borrador', async (q) => {
-      const config = armarConfig(nuevoId(), pedido.body)
+      const config = armarConfig(nuevoId(), pedido.body, o.habilita)
       await guardarBorrador(q, config)
       return [`${config.id} ${huella(config)}`, { id: config.id }]
     }))
@@ -249,7 +254,7 @@ export async function servicioAdmin(app: FastifyInstance, o: OpcionesAdmin): Pro
     accion(pedido, 'Modificar borrador', async (q) => {
       const { id } = pedido.params
       if (!(await q.consultar('SELECT 1 FROM consultas WHERE id = $1', [id])).length) throw new Aviso(404, 'No encontramos esa consulta.')
-      const config = armarConfig(id, pedido.body)
+      const config = armarConfig(id, pedido.body, o.habilita)
       await guardarBorrador(q, config)
       return [`${id} ${huella(config)}`, { id }]
     }))

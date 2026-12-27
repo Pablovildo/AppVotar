@@ -95,7 +95,7 @@ export function Detalle({ id, volver, editar }: { id: string; volver: () => void
       <p>{c.ordenAleatorio ? 'Opciones en orden al azar.' : 'Opciones en orden fijo.'}</p>
       <p>Abre: {fecha(c.abre)}<br />Cierra: {fecha(c.cierra)}</p>
       <p>{paraQuien(c.requisitos)}</p>
-      <p>Bloques de {c.tamanioBloque} votos. Custodios: {c.nombresCustodios.join(', ')}. Hacen falta {c.umbral}.</p>
+      <p>Bloques de {c.tamanioBloque} votos. Custodios: {c.nombresCustodios.join(', ')}. Hacen falta {c.umbral} para abrir y {c.avales} firmas antes.</p>
       <p>{usoDeDatos(c.desagregacion) || 'Sin tablas por grupo.'}</p>
       {d.huella && <p className="ayuda cortar">Huella: {d.huella}</p>}
     </Pantalla>

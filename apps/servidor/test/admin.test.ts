@@ -1,4 +1,3 @@
-import { cifrarVoto } from '@appvotar/cripto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { crearAlta } from '../src/admin/servicio.ts'
 import { inscribirSimulado, simularCustodios } from '../src/consulta-demo.ts'
@@ -20,7 +19,7 @@ const formulario = {
   titulo: ' Plan de obras ', descripcion: 'Texto', organizador: 'Junta',
   preguntas: [{ texto: '¿Qué va primero?', opciones: ['Cloacas', 'Asfalto'] }, { texto: '¿Cuándo?', opciones: ['Ya', 'Después'] }],
   ordenAleatorio: true, abre: hora(-1), cierra: hora(24), requisitos: { edadMinima: 16, lugares: [{ provincia: 'Salta', ciudad: '' }] },
-  desagregacion: { dimensiones: ['edad', 'sexo'], minimo: 50 }, tamanioBloque: 60, nombresCustodios: ['Uno', 'Dos', 'Tres'], umbral: 2,
+  desagregacion: { dimensiones: ['edad', 'sexo'], minimo: 50 }, tamanioBloque: 60, nombresCustodios: ['Uno', 'Dos', 'Tres'], umbral: 2, avales: 3,
 }
 const publicar = async (cambios: Partial<typeof formulario> = {}) => {
   const { id } = (await ana('POST', 'consultas', { ...formulario, ...cambios })).datos
@@ -33,7 +32,7 @@ const publicar = async (cambios: Partial<typeof formulario> = {}) => {
   return { id, consulta: (await t.get(`votacion/consultas/${id}`)).consulta }
 }
 const votar = async (consulta: any, elecciones: Record<string, string>, s = 'persona') => t.post('votacion/votos', {
-  permiso: await firmarPermiso(t.firma.privateKey, { consulta: consulta.config.id, seudonimo: s }), voto: await cifrarVoto(consulta, s, elecciones),
+  permiso: await firmarPermiso(t.firma.privateKey, { consulta: consulta.config.id, seudonimo: s }), ...(await t.emitir(consulta, s, elecciones)),
 })
 
 it('sin sesión no se puede nada', async () => {
@@ -66,7 +65,7 @@ it('crea, edita, publica y recibe votos de varias preguntas', async () => {
 }, 60_000)
 
 it.each([
-  ['bloques de menos de 50', { tamanioBloque: 49 }], ['umbral sin mayoría', { nombresCustodios: ['a', 'b', 'c', 'd'], umbral: 2 }],
+  ['bloques de menos de 50', { tamanioBloque: 49 }], ['umbral sin mayoría', { nombresCustodios: ['a', 'b', 'c', 'd'], umbral: 2 }], ['menos firmas que el umbral', { avales: 1 }],
   ['menos de 16 años', { requisitos: { edadMinima: 15, lugares: [] } }], ['cierre antes de la apertura', { cierra: hora(-2) }],
   ['grupos de menos de 50', { desagregacion: { dimensiones: ['sexo'], minimo: 49 } }],
   ['opciones repetidas', { preguntas: [{ texto: 'x', opciones: ['Sí', 'Sí '] }] }],

@@ -6,7 +6,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { huella, type Consulta, type Requisitos, type Tabla } from '@appvotar/cripto'
 import { esRepetido, type Bd } from '../bd.ts'
 import { Aviso, configurar, objeto, texto } from '../http.ts'
-import { firmarPermiso } from '../permisos.ts'
+import { firmarPermiso, habilitar } from '../permisos.ts'
 import { armarTablas, plano, type Votante } from './grupos.ts'
 import { abrirInvitacion, emailDe, ESQUEMA_INVITACIONES } from './invitaciones.ts'
 import type { Persona, VerificadorIdentidad } from './verificador.ts'
@@ -24,7 +24,7 @@ export type OpcionesIdentidad = {
   /** Solo ensayo: la identidad sale de la invitación y no se acepta ningún dato propio. */
   soloInvitados?: boolean
   /** Dato público de la consulta. Este servicio no accede a la base de votación. */
-  leerRequisitos(consulta: string): Promise<Requisitos | null>
+  leerConsulta(consulta: string): Promise<{ huella: string; requisitos: Requisitos } | null>
   maximoPorMinuto?: number
 }
 
@@ -269,15 +269,20 @@ export async function servicioIdentidad(app: FastifyInstance, o: OpcionesIdentid
     return {}
   })
 
-  app.post<{ Body: { consulta: string } }>(
-    '/permiso', { schema: { body: objeto({ consulta: texto(64) }) } },
+  app.post<{ Body: { consulta: string; clave?: string } }>(
+    '/permiso', { schema: { body: { ...objeto({ consulta: texto(64), clave: texto(64, { pattern: '^[0-9a-f]{64}$' }) }), required: ['consulta'] } } },
     async (pedido) => {
       const cuenta = await cuentaActual(pedido)
-      const requisitos = await o.leerRequisitos(pedido.body.consulta)
-      if (!requisitos) throw new Aviso(404, 'No encontramos esa consulta.')
-      const motivo = motivoDeRechazo(requisitos, cuenta as Pick<Persona, 'nacimiento' | 'ciudad' | 'provincia'>)
+      const consulta = await o.leerConsulta(pedido.body.consulta)
+      if (!consulta) throw new Aviso(404, 'No encontramos esa consulta.')
+      const motivo = motivoDeRechazo(consulta.requisitos, cuenta as Pick<Persona, 'nacimiento' | 'ciudad' | 'provincia'>)
       if (motivo) throw new Aviso(403, motivo, 'no-habilitado')
       const seudonimo = seudonimoDe(o.claveSeudonimos, cuenta.dni_hmac, pedido.body.consulta)
-      return { seudonimo, permiso: await firmarPermiso(o.claveFirma, { consulta: pedido.body.consulta, seudonimo }) }
+      const { clave } = pedido.body
+      return {
+        seudonimo, permiso: await firmarPermiso(o.claveFirma, { consulta: pedido.body.consulta, seudonimo }),
+        // Solo cuando la persona está por votar. Sirve únicamente a quien tenga la otra mitad de esa clave.
+        ...(clave && { habilitacion: habilitar(o.claveFirma, consulta.huella, seudonimo, clave) }),
+      }
     })
 }

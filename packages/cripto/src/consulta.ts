@@ -1,9 +1,9 @@
 import { EN_BLANCO } from './blanco.ts'
 import { huella } from './base.ts'
+import { esClavePublica } from './firmas.ts'
 import type { AporteClave } from './claves.ts'
 import { claveConjunta } from './claves.ts'
 import { DIMENSIONES, type Dimension } from './plan.ts'
-
 
 export type Pregunta = { readonly id: string; readonly texto: string; readonly opciones: readonly string[] }
 
@@ -31,6 +31,10 @@ export type ConfigConsulta = {
   readonly custodios: number
   readonly nombresCustodios: readonly string[]
   readonly umbral: number
+  /** Cuántos custodios tienen que firmar un conjunto de votos antes de que alguno entregue su parte. */
+  readonly avales: number
+  /** Clave pública del servicio de identidad. Los custodios rechazan los votos que no haya habilitado. */
+  readonly habilita: string
 }
 
 /** Consulta ya congelada: su huella cambia si se modifica cualquier dato. */
@@ -52,8 +56,15 @@ export function validarUmbral(custodios: number, umbral: number): void {
   if (umbral * 2 <= custodios) throw new Error('El umbral debe ser más de la mitad de los custodios')
 }
 
-/** Cuántos custodios deshonestos resiste el secreto si además se alían con quien maneja el servidor. */
-export const toleranciaDeCustodios = (custodios: number, umbral: number): number => Math.max(0, 2 * umbral - custodios - 1)
+/**
+ * Cuántos custodios deshonestos resiste el secreto si además se alían con quien maneja el servidor.
+ * Con `umbral` deshonestos ya tienen la clave. Con menos, necesitan que se firmen dos conjuntos que se superpongan:
+ * eso exige que alguien firme los dos, y dos grupos de `avales` siempre comparten al menos `2 × avales − custodios`.
+ */
+export const toleranciaDeCustodios = (custodios: number, umbral: number, avales: number): number =>
+  Math.max(0, Math.min(umbral - 1, 2 * avales - custodios - 1))
+/** La menor cantidad de firmas que da la tolerancia máxima para ese umbral. */
+export const avalesRecomendados = (custodios: number, umbral: number): number => Math.floor((custodios + umbral - 1) / 2) + 1
 
 export const PISO_VOTOS = 50
 export const PISO_EDAD = 16
@@ -61,6 +72,9 @@ const esFecha = (s: string) => !Number.isNaN(Date.parse(s)) && new Date(s).toISO
 
 export function validarConfig(c: ConfigConsulta): void {
   validarUmbral(c.custodios, c.umbral)
+  if (!enteroPositivo(c.avales) || c.avales < c.umbral || c.avales > c.custodios)
+    throw new Error('Las firmas necesarias deben estar entre el umbral y la cantidad de custodios')
+  if (!esClavePublica(c.habilita)) throw new Error('Falta la clave del servicio de identidad')
   if (!enteroPositivo(c.tamanioBloque) || c.tamanioBloque < PISO_VOTOS)
     throw new Error(`El bloque no puede tener menos de ${PISO_VOTOS} votos`)
   const { dimensiones, minimo } = c.desagregacion

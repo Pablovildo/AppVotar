@@ -1,8 +1,10 @@
 // Verificador en WebAssembly, repartido entre los núcleos del equipo. Solo para Node: al importarlo queda en uso.
 import { readFileSync } from 'node:fs'
+import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import { availableParallelism } from 'node:os'
 import { Worker } from 'node:worker_threads'
 import type { Cifrado } from './base.ts'
+import { usarComprobador } from './firmas.ts'
 import { usarMotor, type Motor } from './motor.ts'
 import { desempaquetarSumas, empaquetarCombinacion, empaquetarParte, empaquetarSumas, empaquetarVotos } from './rapido-formato.ts'
 
@@ -77,6 +79,17 @@ function crearHilos(modulo: WebAssembly.Module, maximo: number) {
   })
 }
 
+/** Las claves de identidad y de los custodios se repiten en cada firma. Las de los votantes, no. */
+const claves = new Map<string, KeyObject>()
+function leerClave(hex: string): KeyObject {
+  let k = claves.get(hex)
+  if (!k) {
+    if (claves.size >= 500) claves.clear()
+    claves.set(hex, (k = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(hex, 'hex').toString('base64url') }, format: 'jwk' })))
+  }
+  return k
+}
+
 const partir = <T>(lista: readonly T[], tamanio: number): T[][] =>
   Array.from({ length: Math.ceil(lista.length / tamanio) }, (_, i) => lista.slice(i * tamanio, (i + 1) * tamanio))
 
@@ -134,4 +147,7 @@ export function crearMotor(hilos = availableParallelism()): Motor {
 }
 
 // Con VERIFICADOR=referencia se usa el otro programa, unas 20 veces más lento. Sirve para comprobar lo mismo por dos caminos.
-if (process.env.VERIFICADOR !== 'referencia') usarMotor(crearMotor())
+if (process.env.VERIFICADOR !== 'referencia') {
+  usarMotor(crearMotor())
+  usarComprobador((publica, m, firma) => verify(null, m, leerClave(publica), Buffer.from(firma, 'hex')))
+}

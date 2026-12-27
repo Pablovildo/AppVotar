@@ -23,7 +23,7 @@ No es un sistema de voto electoral oficial. Su seguridad no debe presentarse com
 | Bloque final incompleto | Se suma al bloque anterior |
 | Desagregación | Pública, solo al cierre: por sexo, edad, ciudad o provincia, una dimensión por vez |
 | Mínimo por grupo | Configurable, nunca menor a 50 |
-| Custodios | Configurable por consulta: mínimo 2 de 3 y siempre más de la mitad |
+| Custodios | Configurable por consulta: mínimo 2 de 3 y siempre más de la mitad. Antes de abrir, firman qué votos vieron |
 | Comprobante | Código que prueba que el voto está incluido, sin mostrar la opción |
 | Fotos | Se borran apenas termina la validación |
 | Plataforma | Web pensada para celular |
@@ -69,7 +69,7 @@ Antes de votar ve en lenguaje simple qué datos se usan y si los resultados se v
 
 - **RF-10** Aceptar un solo voto por persona y por consulta, también ante doble clic, reintentos o pedidos simultáneos.
 - **RF-11** Cifrar el voto en el dispositivo. El servidor nunca recibe la opción elegida.
-- **RF-12** Rechazar votos mal formados mediante una prueba criptográfica que no revela el contenido.
+- **RF-12** Rechazar votos mal formados mediante una prueba criptográfica que no revela el contenido, y votos sin la habilitación firmada por identidad.
 - **RF-13** Entregar un código de comprobante y publicar la lista por bloques, sin hora ni orden de llegada. De cada bloque se publican las pruebas de los custodios, para que el dispositivo compruebe que el voto se contó y recalcule los totales.
 
 ### Resultados
@@ -94,6 +94,7 @@ Funciona así:
 2. El servidor suma los votos cifrados de un bloque o de un grupo, sin poder leerlos.
 3. Los custodios descifran solamente esa suma. Ningún voto individual se abre.
 4. La herramienta del custodio verifica por su cuenta que la suma tenga la cantidad mínima de votos. Si no, un administrador podría pedir "la suma" de un solo voto.
+5. Antes de entregar su parte, cada custodio firma qué votos vio y comprueba que los demás hayan firmado lo mismo.
 
 | Quién | Qué puede saber |
 |---|---|
@@ -101,7 +102,7 @@ Funciona así:
 | Administrador de consultas | Cuántas personas participaron, no qué votaron |
 | Quien maneja el servidor | Quién participó. Para saber qué votó alguien tiene que hacer trampa: ver los límites |
 | Un custodio solo | Nada adicional |
-| Un custodio aliado con quien maneja el servidor | Con 2 de 3, podría averiguar votos. Con 3 de 4, no |
+| Un custodio aliado con quien maneja el servidor | Nada adicional, con las firmas recomendadas |
 | Quien robe la base | Datos personales y participación, no el voto |
 | Suficientes custodios coludidos, con acceso a la base | Podrían descifrar votos |
 
@@ -110,8 +111,18 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 ### Reglas que surgieron de la prueba técnica
 
 - **El umbral debe ser más de la mitad de los custodios.** Con 2 de 5, dos custodios podrían abrir un bloque y otros dos el mismo bloque más un voto. La resta revelaría ese voto. Con mayoría, siempre hay alguien en común que se niega, **si es honesto**.
-- **Para resistir a un custodio deshonesto hacen falta 3 de 4.** En general, `2 × umbral − custodios` tiene que ser mayor que la cantidad de deshonestos que se quiere resistir: 2 de 3 y 3 de 5 no resisten a ninguno que se alíe con el servidor; 3 de 4 resiste a uno y 4 de 5, a dos.
-- **Un custodio no abre dos conjuntos que se superpongan.** Por la misma razón, debe recordar para siempre qué votos ya contó.
+- **Los custodios se controlan con firmas.** Con la mayoría sola, un custodio deshonesto aliado con el servidor puede colaborar con dos grupos de custodios honestos, a los que se les mostraron votos distintos. Por eso nadie entrega su parte hasta ver que suficientes custodios firmaron exactamente los mismos votos. El secreto resiste a la menor de estas dos cantidades de deshonestos: `umbral − 1` y `2 × firmas − custodios − 1`.
+
+  | Custodios | Para abrir | Firmas | Resiste deshonestos | Pueden faltar |
+  |---|---|---|---|---|
+  | 3 | 2 | 3 | 1 | 0 |
+  | 4 | 3 | 3 | 1 | 1 |
+  | **5 (recomendado)** | **3** | **4** | **2** | **1** |
+  | 7 | 4 | 6 | 3 | 1 |
+
+  Pedir más firmas protege más, pero pueden faltar menos custodios.
+- **Cada voto lleva la firma de identidad.** El dispositivo crea una clave de un solo uso, identidad la habilita y con ella se firma el voto. Los custodios rechazan lo que no esté habilitado. Quien recibe los votos no puede fabricar uno, ni votar por quien se ausentó.
+- **Un custodio no abre dos conjuntos que se superpongan.** Por la misma razón, debe recordar para siempre qué votos ya firmó.
 - **Los votos de un bloque se eligen al azar entre los que esperan.** Quien vio votar a alguien no sabe en qué bloque está.
 - **La composición de un bloque se fija una sola vez.** Si se recalculara, un voto demorado podría entrar en un bloque ya abierto y la diferencia lo revelaría.
 - **Los custodios comparan un código antes de intercambiar partes de clave.** El servidor hace de cartero y podría cambiar las claves en el camino. Si lo hace, los códigos no coinciden. Tienen que compararlo por teléfono o en persona.
@@ -123,7 +134,7 @@ El último caso no se puede eliminar por completo. Por eso importan la independe
 - **Presión o compra de votos:** al votar desde casa, alguien puede mirar la pantalla. El comprobante sin opción lo dificulta, no lo impide.
 - **Celular infectado:** un programa malicioso puede ver o cambiar el voto antes del cifrado.
 - **Página alterada:** el código que cifra el voto lo entrega el servidor. Quien lo controla podría enviarle a una persona una página modificada que revele su voto. Es un límite de toda votación por web. Se reduce separando quién publica la página de quién opera la votación y publicando la huella de cada versión.
-- **Votantes falsos:** un operador deshonesto podría inventar identidades. No solo cambia el total: **también debilita el secreto**. Si 49 votos de un bloque de 50 son suyos, por resta conoce el que falta. El mínimo de 50 protege frente al público, no frente a quien puede fabricar votantes. Se reduce con validaciones firmadas por un servicio de identidad independiente y auditoría externa.
+- **Votantes falsos:** un operador deshonesto podría inventar identidades. No solo cambia el total: **también debilita el secreto**. Si 49 votos de un bloque de 50 son suyos, por resta conoce el que falta. El mínimo de 50 protege frente al público, no frente a quien puede fabricar votantes. Quien opera solo la votación no puede: los custodios exigen la firma de identidad en cada voto. **Quien controla identidad, sí**, y hoy las dos cosas comparten servidor. Se reduce poniendo identidad en manos independientes, con un registro público y auditoría externa.
 - **Resultado unánime:** si al cierre todos votaron igual, el total lo dice. No hay cifrado que lo evite.
 - **Tablas sin abrir:** si los custodios no abren las tablas en 30 días, se borran, para no conservar a qué grupo pertenece cada voto.
 - **Grupos chicos:** con pocos votos, un resultado casi unánime dice mucho sobre cada persona, por más cifrado que haya.
@@ -175,7 +186,7 @@ A revisar con un abogado:
 3. **Resultados (hecha, ver `apps/custodio`):** bloques, cierre y bloque final.
 4. **Administración (hecha, ver `apps/servidor/src/admin`):** alta de consultas, varias preguntas, requisitos, custodios que generan su propia clave y registro de acciones.
 5. **Desagregación (hecha, ver [el diseño](desagregacion.md)):** tablas por dimensión con protección de grupos chicos.
-6. **Piloto real ([plan](piloto.md), ensayo listo):** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.
+6. **Piloto real ([plan](piloto.md), ensayo listo, custodios reforzados):** proveedor de identidad, revisión legal, auditoría externa y pruebas de carga.
 
 Las entregas 1 a 5 forman la demo. Usa solo datos ficticios y muestra un aviso permanente de que es una simulación.
 

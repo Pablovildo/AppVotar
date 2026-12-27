@@ -3,6 +3,7 @@
 //   invitar <n>        crea invitaciones y las escribe como CSV
 //   estado             cuántas personas llegaron a cada paso
 //   admin              enlace para crear un administrador
+import { comprobanteDe } from '@appvotar/cripto'
 import { createPublicKey } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,6 +13,7 @@ import { crearApp } from './app.ts'
 import { abrirBd } from './bd.ts'
 import { crearInvitaciones } from './identidad/invitaciones.ts'
 import { Simulador } from './identidad/verificador.ts'
+import { clavePublicaHex } from './permisos.ts'
 import { leerSecretos } from './secretos.ts'
 
 const falta = (nombre: string): never => {
@@ -36,6 +38,8 @@ if (orden === 'invitar') {
   for (const c of await bdVotacion.consultar(
     `SELECT config->>'titulo' AS titulo, estado, (SELECT count(*)::int FROM votos v WHERE v.consulta_id = c.id) AS votos FROM consultas c ORDER BY numero`))
     console.log(`${c.titulo} (${c.estado}): ${c.votos} votos.`)
+  // Los custodios lo comparan con el que muestra su herramienta al sumarse.
+  console.log(`Código del servicio de identidad: ${comprobanteDe(clavePublicaHex(leerSecretos(join(variable('DATOS'), 'secretos.json')).claveFirma))}`)
   await cerrarBases()
 } else if (orden === 'admin') {
   await prepararAdmin(bdVotacion)

@@ -33,7 +33,7 @@ Háganlo todos los custodios en la misma llamada.
    node custodio.mjs "ENLACE" mi-clave.json
    ```
 
-2. Leé los datos de la consulta: preguntas, fechas, quién participa, tamaño de los bloques y tablas. Si coinciden con lo anunciado, escribí `s` y Enter.
+2. Leé los datos de la consulta: preguntas, fechas, quién participa, tamaño de los bloques y tablas. Compará también el **código del servicio de identidad** con el que te dieron por teléfono. Si todo coincide, escribí `s` y Enter.
 3. Cuando todos hayan hecho el paso anterior, ejecutá:
 
    ```bash
@@ -47,10 +47,10 @@ A la última persona que se suma el código le aparece antes. Que espere a los d
 
 ## Cuidar la clave
 
-- Se crean dos archivos: `mi-clave.json` y, después de abrir el primer bloque, `mi-clave.json.abiertos`. **Van siempre juntos.** El segundo recuerda qué abriste e impide que te engañen para aislar un voto.
+- Se crean dos archivos: `mi-clave.json` y, después de firmar el primer bloque, `mi-clave.json.abiertos`. **Van siempre juntos.** El segundo recuerda qué firmaste e impide que te engañen para aislar un voto.
 - No se los mandes a nadie, tampoco a quien organiza.
 - Hacé una copia de los dos en un pendrive **después de cada uso** y guardalo en un lugar seguro.
-- Nunca uses una copia vieja si ya abriste más bloques.
+- Nunca uses una copia vieja si ya firmaste más bloques.
 - Si perdés los archivos, avisá enseguida. Si se pierden demasiadas claves, los resultados no se pueden recuperar.
 
 ## Durante la votación y al cierre
@@ -61,9 +61,14 @@ Cuando te avisen, ejecutá:
 node custodio.mjs mi-clave.json
 ```
 
-- Te pregunta si querés abrir cada bloque. Antes de abrirlo revisa los votos por su cuenta. Escribí `s`.
-- El total se publica cuando lo abren suficientes custodios.
-- Después del cierre puede pedirte que abras las tablas por grupo. Mirá que ningún grupo tenga menos personas que el mínimo anunciado. Vas a poder abrir un solo conjunto de tablas.
+Cada bloque se abre en dos pasos, para que ustedes se controlen entre sí:
+
+1. **Firmar.** La herramienta revisa los votos y te pregunta si querés firmar. Escribí `s`. Tu firma dice "vi exactamente estos votos".
+2. **Abrir.** Cuando firman suficientes custodios, la herramienta comprueba que todos hayan visto lo mismo y entrega tu parte. No tenés que responder nada.
+
+Si todavía faltan firmas, te dice de quiénes. **Podés dejar la ventana abierta:** cuando firmen, tu parte se entrega sola. Si la cerrás, ejecutá el mismo comando más tarde. Lo más rápido es que todos la abran a la misma hora.
+
+Después del cierre pasa lo mismo con las tablas por grupo. Mirá que ningún grupo tenga menos personas que el mínimo anunciado. Vas a poder firmar un solo conjunto de tablas.
 
 ## Si algo falla
 
@@ -74,5 +79,7 @@ node custodio.mjs mi-clave.json
 | Esta invitación ya se usó | Si no fuiste vos, avisá: alguien ocupó tu lugar |
 | Falta el archivo .abiertos o no es el último | No sigas. Buscá la copia más reciente de los dos archivos |
 | Algún voto ya se contó en otra apertura | No insistas. Avisá a los demás custodios |
+| Faltan firmas de otros custodios | Si la herramienta decía que ya estaban todas, no sigas y avisá: alguien pudo haber visto otros votos |
+| Hay un voto sin una habilitación válida | No sigas. Avisá a los demás custodios: hay un voto que el servicio de identidad no autorizó |
 | Esta credencial ya se está usando en otra ventana | Cerrá la otra terminal |
 | No se pudo conectar | Revisá tu conexión y repetí el comando. No se pierde nada |

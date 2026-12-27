@@ -1,26 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { bloquesPublicables, cifrarVoto, combinarApertura, type Custodio } from '../src/index.ts'
-import { config, contar, eleccion, preparar, prepararVotos } from './ayuda.ts'
+import { bloquesPublicables, cifrarVoto, combinarApertura } from '../src/index.ts'
+import { abrirEntre, config, contar, eleccion, firmar, preparar, prepararVotos } from './ayuda.ts'
 
-const { consulta, custodios, votos } = await prepararVotos(107)
+const { consulta, custodios, votos, firmados } = await prepararVotos(107)
 
 describe('recorrido completo', () => {
   it('publica por bloques y suma el resto al cierre, con distintos pares de custodios', async () => {
-    const [a, b, c] = custodios as [Custodio, Custodio, Custodio]
-    const abrir = async ([desde, hasta]: readonly [number, number], quienes: Custodio[]) => {
-      const bloque = votos.slice(desde, hasta)
-      return combinarApertura(consulta, bloque, await Promise.all(quienes.map((x) => x.abrir(bloque))))
+    const abrir = async ([desde, hasta]: readonly [number, number], quienes: number[]) => {
+      const partes = await abrirEntre(custodios, firmados.slice(desde, hasta))
+      return combinarApertura(consulta, votos.slice(desde, hasta), partes.filter((p) => quienes.includes(p.custodio)))
     }
     const [primero, final] = bloquesPublicables(107, 50, true)
-    expect(await abrir(primero!, [a, c])).toEqual(contar(0, 50))
-    expect(await abrir(final!, [b, c])).toEqual(contar(50, 107))
+    expect(await abrir(primero!, [1, 3])).toEqual(contar(0, 50))
+    expect(await abrir(final!, [2, 3])).toEqual(contar(50, 107))
   }, 60_000)
 
-  it('funciona con 3 de 5 custodios', async () => {
-    const otra = await preparar({ ...config, id: 'otra', custodios: 5, umbral: 3, nombresCustodios: ['a', 'b', 'c', 'd', 'e'] })
+  it('funciona con 3 de 5 custodios y 4 firmas, aunque falte uno', async () => {
+    const otra = await preparar({ ...config, id: 'otra', custodios: 5, umbral: 3, avales: 4, nombresCustodios: ['a', 'b', 'c', 'd', 'e'] })
     const vs = await Promise.all(Array.from({ length: 50 }, (_, i) => cifrarVoto(otra.consulta, `v${i}`, eleccion(i))))
-    const partes = await Promise.all([1, 2, 4].map((i) => otra.custodios[i]!.abrir(vs)))
-    expect(await combinarApertura(otra.consulta, vs, partes)).toEqual(contar(0, 50))
+    const partes = await abrirEntre([0, 1, 2, 4].map((i) => otra.custodios[i]!), vs.map((v) => firmar(otra.consulta, v)))
+    expect(await combinarApertura(otra.consulta, vs, partes.slice(1))).toEqual(contar(0, 50))
   }, 60_000)
 })
 

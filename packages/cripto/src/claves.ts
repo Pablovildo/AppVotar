@@ -6,10 +6,13 @@ import type { EncodedPoint } from 'threshold-elgamal/core'
 import { generateFeldmanCommitments, verifyFeldmanShare } from 'threshold-elgamal/vss'
 import { aPrueba, contexto, dePrueba, escalarAleatorio, GRUPO, huella, type Prueba } from './base.ts'
 import { validarUmbral } from './consulta.ts'
+import { esClavePublica, nuevaClaveDeFirma } from './firmas.ts'
 
 /** Lo que cada custodio publica al generar su parte. */
 export type AporteClave = {
   readonly custodio: number
+  /** Clave pública con la que firma qué votos aceptó. */
+  readonly firma: string
   readonly compromisos: readonly EncodedPoint[]
   readonly pruebas: readonly Prueba[]
 }
@@ -17,8 +20,8 @@ export type AporteClave = {
 /** Mensaje secreto de un custodio a otro. En producción viaja cifrado y firmado. */
 export type ParteSecreta = { readonly de: number; readonly para: number; readonly valor: bigint }
 
-const ctx = (idConsulta: string, custodio: number, i: number) =>
-  contexto(huella({ idConsulta }), idConsulta, 'aporte-de-clave', {
+const ctx = (idConsulta: string, custodio: number, firma: string, i: number) =>
+  contexto(huella({ idConsulta, firma }), idConsulta, 'aporte-de-clave', {
     participantIndex: custodio,
     coefficientIndex: i + 1,
   })
@@ -28,13 +31,14 @@ export async function generarAporte(
   custodio: number,
   custodios: number,
   umbral: number,
-): Promise<{ aporte: AporteClave; partes: ParteSecreta[] }> {
+): Promise<{ aporte: AporteClave; partes: ParteSecreta[]; claveFirma: string }> {
   validarUmbral(custodios, umbral)
+  const { publica: firma, privada: claveFirma } = nuevaClaveDeFirma()
   const polinomio = Array.from({ length: umbral }, escalarAleatorio)
   const { commitments } = generateFeldmanCommitments(polinomio, GRUPO)
   const pruebas = await Promise.all(
     polinomio.map(async (a, i) =>
-      aPrueba(await createSchnorrProof(a, commitments[i]!, GRUPO, ctx(idConsulta, custodio, i))),
+      aPrueba(await createSchnorrProof(a, commitments[i]!, GRUPO, ctx(idConsulta, custodio, firma, i))),
     ),
   )
   const partes = Array.from({ length: custodios }, (_, j) => {
@@ -42,15 +46,15 @@ export async function generarAporte(
     const valor = polinomio.reduceRight((acc, a) => (acc * x + a) % GRUPO.q, 0n)
     return { de: custodio, para: j + 1, valor }
   })
-  return { aporte: { custodio, compromisos: commitments, pruebas }, partes }
+  return { aporte: { custodio, firma, compromisos: commitments, pruebas }, partes, claveFirma }
 }
 
 /** Comprueba que quien publicó el aporte conozca los secretos que hay detrás. */
 export async function verificarAporte(idConsulta: string, umbral: number, a: AporteClave): Promise<boolean> {
-  if (a.compromisos.length !== umbral || a.pruebas.length !== umbral) return false
+  if (!esClavePublica(a.firma) || a.compromisos.length !== umbral || a.pruebas.length !== umbral) return false
   try {
     for (const [i, punto] of a.compromisos.entries())
-      if (!(await verifySchnorrProof(dePrueba(a.pruebas[i]!), punto, GRUPO, ctx(idConsulta, a.custodio, i)))) return false
+      if (!(await verifySchnorrProof(dePrueba(a.pruebas[i]!), punto, GRUPO, ctx(idConsulta, a.custodio, a.firma, i)))) return false
     return true
   } catch {
     return false
@@ -66,6 +70,7 @@ export async function claveConjunta(
   validarUmbral(custodios, umbral)
   if (aportes.length !== custodios || aportes.some((a, i) => a.custodio !== i + 1))
     throw new Error('Tiene que haber un aporte de cada custodio, en orden')
+  if (new Set(aportes.map((a) => a.firma)).size !== custodios) throw new Error('Dos custodios usan la misma clave de firma')
   for (const a of aportes)
     if (!(await verificarAporte(idConsulta, umbral, a))) throw new Error(`Aporte inválido del custodio ${a.custodio}`)
   return deriveJointPublicKey(paraBiblioteca(aportes), GRUPO)

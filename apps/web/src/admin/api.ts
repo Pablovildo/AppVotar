@@ -9,7 +9,7 @@ export type Formulario = {
   preguntas: { texto: string; opciones: string[] }[]
   ordenAleatorio: boolean; abre: string; cierra: string; requisitos: Requisitos
   desagregacion: { dimensiones: Dimension[]; minimo: number }
-  tamanioBloque: number; nombresCustodios: string[]; umbral: number
+  tamanioBloque: number; nombresCustodios: string[]; umbral: number; avales: number
 }
 export type Detalle = {
   id: string; config: ConfigConsulta; estado: Estado; fase: Fase; motivo: string | null; huella: string | null

@@ -4,15 +4,16 @@ import { servicioAdmin, type OpcionesAdmin } from './admin/servicio.ts'
 import { Aviso, crearFastify } from './http.ts'
 import { gruposDe, servicioIdentidad, type OpcionesIdentidad } from './identidad/servicio.ts'
 import { panelDemo, type OpcionesPanel } from './panel-demo.ts'
+import { clavePublicaHex } from './permisos.ts'
 import { buscarConsulta } from './votacion/consultas.ts'
 import type { PedirGrupos } from './votacion/tablas.ts'
 import { servicioVotacion, type OpcionesVotacion } from './votacion/servicio.ts'
 
 /** Une web y servicios bajo una dirección. Identidad y votación no comparten nada y pueden desplegarse aparte. */
 export async function crearApp(o: {
-  identidad: Omit<OpcionesIdentidad, 'leerRequisitos'>
+  identidad: Omit<OpcionesIdentidad, 'leerConsulta'>
   votacion: Omit<OpcionesVotacion, 'pedirGrupos'>
-  admin: OpcionesAdmin
+  admin: Omit<OpcionesAdmin, 'habilita'>
   web?: string
   proxies?: number
   ocultarDeBuscadores?: boolean
@@ -33,8 +34,8 @@ export async function crearApp(o: {
   const identidad: OpcionesIdentidad = {
     ...o.identidad,
     // Es un dato público. Con los servicios desplegados aparte, se pide a /api/votacion/consultas/:id.
-    leerRequisitos: (id) => buscarConsulta(o.votacion.bd, id).then(
-      ({ consulta }) => consulta.config.requisitos,
+    leerConsulta: (id) => buscarConsulta(o.votacion.bd, id).then(
+      ({ consulta }) => ({ huella: consulta.huella, requisitos: consulta.config.requisitos }),
       (e) => {
         if (e instanceof Aviso) return null
         throw e
@@ -44,7 +45,7 @@ export async function crearApp(o: {
   const pedirGrupos: PedirGrupos = (consulta, seudonimos) => gruposDe(o.identidad, consulta, seudonimos)
   await app.register(async (s) => servicioIdentidad(s, identidad), { prefix: '/api/identidad' })
   await app.register(async (s) => servicioVotacion(s, { ...o.votacion, pedirGrupos }), { prefix: '/api/votacion' })
-  await app.register(async (s) => servicioAdmin(s, o.admin), { prefix: '/api/admin' })
+  await app.register(async (s) => servicioAdmin(s, { ...o.admin, habilita: clavePublicaHex(o.votacion.clavePermisos) }), { prefix: '/api/admin' })
   if (o.panel) await app.register(async (s) => panelDemo(s, { ...o.panel!, pedirGrupos }), { prefix: '/api/demo' })
   if (o.web) await app.register(estaticos, {
     root: o.web,

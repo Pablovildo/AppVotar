@@ -6,7 +6,7 @@ Personas reales votan desde su celular con **identidades inventadas**. Nadie car
 
 - Un servidor Linux con [Docker](https://docs.docker.com/engine/install/), al menos 2 GB de memoria y los puertos 80 y 443 abiertos.
 - Un dominio o subdominio que apunte a ese servidor, por ejemplo `ensayo.tudominio.org`.
-- Cuatro custodios, con umbral de 3, cada uno con su computadora. Con 2 de 3 también funciona, pero un custodio deshonesto aliado con quien maneja el servidor podría averiguar votos.
+- Cinco custodios, cada uno con su computadora: 3 para abrir y 4 firmas antes, que es lo que propone el formulario. Así puede faltar uno, y el secreto resiste a dos deshonestos aunque se alíen con quien maneja el servidor. Con 3 custodios también funciona, pero tienen que firmar los tres.
 - Una computadora con [Node](https://nodejs.org) 22 o superior y el proyecto descargado, para generar la herramienta de los custodios. Mandales la [guía para custodios](guia-custodios.md).
 
 Como no hay datos personales, el servidor puede estar en cualquier país. Para el piloto real eso cambia.
@@ -49,7 +49,11 @@ docker compose exec app npm run -s ensayo -- admin
    npm run empaquetar-custodio
    ```
 
-4. Mandale a cada custodio el archivo `custodio.mjs`, la huella y su enlace. **La huella mandala por otro medio**, por ejemplo por teléfono.
+4. Mandale a cada custodio el archivo `custodio.mjs` y su enlace. **Por otro medio**, por ejemplo por teléfono, dales la huella del archivo y el código del servicio de identidad, que aparece al final de este comando:
+
+   ```bash
+   docker compose exec -T app npm run -s ensayo -- estado
+   ```
 5. Hagan una llamada con todos los custodios para generar la clave. Tienen que comparar un código en voz alta.
 6. Publicá la consulta.
 
@@ -139,11 +143,11 @@ docker compose exec -T app npm run -s ensayo -- estado
 
 Los números tienen que ser iguales a los que mostraba el servidor real al hacer la copia. Después borrá esta instalación de prueba, **en esa computadora**: tiene las claves.
 
-**No reemplaces un ensayo en marcha por una copia vieja.** Se pierden los votos posteriores. Además, los custodios se van a negar a abrir bloques distintos de los que ya abrieron.
+**No reemplaces un ensayo en marcha por una copia vieja.** Se pierden los votos posteriores. Además, los custodios se van a negar a firmar bloques distintos de los que ya firmaron.
 
 ## Terminar
 
-1. Esperá el cierre y pediles a los custodios que abran los bloques y las tablas que falten. Tienen 30 días: después las tablas se borran.
+1. Esperá el cierre y pediles a los custodios que firmen y abran los bloques y las tablas que falten, si es posible todos a la misma hora. Tienen 30 días: después las tablas se borran.
 2. Completá el resultado:
 
 | Criterio | Meta | Resultado |
@@ -162,7 +166,7 @@ docker compose down -v
 
 ## Límites del ensayo
 
-- Identidad y votación usan bases separadas, pero comparten proceso y administrador. En el piloto tienen que estar en manos distintas.
+- Identidad y votación usan bases y claves separadas, pero comparten proceso y administrador. En el piloto tienen que estar en manos distintas: mientras sea la misma persona, todavía puede inventar votantes.
 - El email no se envía: el código aparece en pantalla.
 - El archivo del custodio no tiene contraseña.
 - No sirve para medir la validación con DNI y selfie, que es simulada.
