@@ -1,0 +1,64 @@
+# Ensayo con DNI inventados. No usar con datos reales. Ver docs/ensayo.md.
+# Se instala dos veces, en servidores distintos: identidad en uno y votación en el otro. Lo decide ROL, en .env.
+# La página va en un tercero, con pagina.yaml.
+name: appvotar-ensayo
+services:
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMINIO: ${DOMINIO:?Falta DOMINIO. Ejecutá ./preparar.sh}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificados:/data
+    depends_on: [app]
+
+  app:
+    build:
+      context: ..
+      dockerfile: despliegue/Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      ROL: ${ROL:?}
+      ORIGEN_IDENTIDAD: https://${DOMINIO_IDENTIDAD:?}
+      ORIGEN_VOTACION: https://${DOMINIO_VOTACION:?}
+      ORIGEN_PAGINA: https://${DOMINIO_PAGINA:?}
+      BD: postgres://${ROL}:${CLAVE_SERVICIO:?}@bd/${ROL}
+      DATOS: /datos
+      HOST: 0.0.0.0
+      PROXIES: "1"
+    volumes: [secretos:/datos]
+    depends_on:
+      bd: { condition: service_healthy }
+
+  bd:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # Los errores de la base no copian las consultas a los registros.
+    # El registro interno (WAL) guarda lo escrito en orden: que sea el mínimo, y que se borre en lugar de reusarse.
+    command: >-
+      postgres -c log_min_error_statement=panic -c log_connections=off -c log_disconnections=off
+      -c wal_level=minimal -c max_wal_senders=0 -c wal_recycle=off -c track_commit_timestamp=off
+    environment:
+      POSTGRES_PASSWORD: ${CLAVE_BD:?}
+      ROL: ${ROL:?}
+      CLAVE_SERVICIO: ${CLAVE_SERVICIO:?}
+    volumes:
+      - ./bases.sh:/docker-entrypoint-initdb.d/bases.sh:ro
+      - base:/var/lib/postgresql/data
+    healthcheck:
+      # Por red: durante la primera preparación la base todavía no escucha ahí.
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 3s
+      retries: 30
+
+volumes:
+  base:
+  secretos:
+  certificados:

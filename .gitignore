@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-ensayo/
+.env*
+*.log
+datos/
+
+# Del ensayo: enlaces, claves y copias.
+invitaciones*.csv
+mi-clave.json*
+*.abiertos
+copia-*/

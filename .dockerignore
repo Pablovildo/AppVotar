@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/dist-ensayo
+datos
+.git
+.env*
+**/.env*
+despliegue
+docs

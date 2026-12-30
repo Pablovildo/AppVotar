@@ -1,0 +1,34 @@
+{
+  "name": "@appvotar/servidor",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "tsx src/demo.ts",
+    "ensayo": "tsx src/ensayo.ts",
+    "test": "vitest run",
+    "auditar": "vitest run test/anonimato.test.ts --reporter=verbose",
+    "tipos": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@appvotar/cripto": "0.0.1",
+    "@appvotar/custodio": "0.0.1",
+    "@electric-sql/pglite": "0.6.4",
+    "@fastify/cookie": "11.1.6",
+    "@fastify/helmet": "13.2.1",
+    "@fastify/rate-limit": "11.3.1",
+    "@fastify/static": "11.0.0",
+    "@node-rs/argon2": "2.2.2",
+    "@simplewebauthn/server": "14.2.1",
+    "fastify": "5.12.10",
+    "jose": "6.3.1",
+    "pg": "8.23.1",
+    "tsx": "4.23.16"
+  }
+}

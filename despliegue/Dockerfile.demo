@@ -1,0 +1,15 @@
+# Demo pública en un solo servidor. Ver docs/demo-publica.md.
+FROM node:24-slim AS web
+WORKDIR /app
+COPY . .
+RUN npm ci --no-audit --no-fund && npm run build -w apps/web
+
+FROM node:24-slim
+WORKDIR /app
+COPY . .
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force && mkdir /datos && chown node:node /datos
+COPY --from=web /app/apps/web/dist apps/web/dist
+USER node
+ENV HOST=0.0.0.0 DATOS=/datos
+WORKDIR /app/apps/servidor
+CMD ["node", "--import", "tsx", "src/demo.ts"]

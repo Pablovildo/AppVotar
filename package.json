@@ -1,0 +1,16 @@
+{
+  "name": "appvotar",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "custodio": "npm run custodio -w apps/custodio --",
+    "demo": "npm run build -w apps/web && npm run demo -w apps/servidor",
+    "test": "npm test --workspaces --if-present",
+    "tipos": "npm run tipos --workspaces --if-present",
+    "empaquetar-custodio": "npm run empaquetar -w apps/custodio",
+    "auditar-anonimato": "npm run -s auditar -w packages/cripto && npm run -s auditar -w apps/servidor",
+    "version-pagina": "npm run -s version-pagina -w apps/web --"
+  }
+}

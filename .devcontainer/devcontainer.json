@@ -1,0 +1,7 @@
+{
+  "name": "AppVotar",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:24",
+  "postCreateCommand": "npm ci",
+  "forwardPorts": [8080],
+  "portsAttributes": { "8080": { "label": "AppVotar" } }
+}
